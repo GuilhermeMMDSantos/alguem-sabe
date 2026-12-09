@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "permuta-frontend": {
+    "alguem-conhece-frontend": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -64,10 +64,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "permuta-frontend:build:production"
+              "buildTarget": "alguem-conhece-frontend:build:production"
             },
             "development": {
-              "buildTarget": "permuta-frontend:build:development"
+              "buildTarget": "alguem-conhece-frontend:build:development"
             }
           },
           "defaultConfiguration": "development"

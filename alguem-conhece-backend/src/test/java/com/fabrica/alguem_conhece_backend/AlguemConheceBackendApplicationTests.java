@@ -1,10 +1,10 @@
-package com.fabrica.permuta_backend;
+package com.fabrica.alguem_conhece_backend;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class PermutaBackendApplicationTests {
+class AlguemConheceBackendApplicationTests {
 
 	@Test
 	void contextLoads() {

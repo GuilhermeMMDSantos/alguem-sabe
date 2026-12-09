@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alguem_conhece}
+      POSTGRES_USER: ${POSTGRES_USER:-alguem_conhece}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alguem_conhece_dev}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./alguem-conhece-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-alguem_conhece}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-alguem_conhece}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-alguem_conhece_dev}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres_data:

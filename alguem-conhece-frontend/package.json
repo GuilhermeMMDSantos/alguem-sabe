@@ -1,5 +1,5 @@
 {
-  "name": "permuta-frontend",
+  "name": "alguem-conhece-frontend",
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
@@ -7,7 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "serve:ssr:permuta-frontend": "node dist/permuta-frontend/server/server.mjs"
+    "serve:ssr:alguem-conhece-frontend": "node dist/alguem-conhece-frontend/server/server.mjs"
   },
   "private": true,
   "packageManager": "npm@11.20.0",

@@ -8,5 +8,5 @@ import { RouterOutlet } from '@angular/router';
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly title = signal('permuta-frontend');
+  protected readonly title = signal('alguem-conhece');
 }
