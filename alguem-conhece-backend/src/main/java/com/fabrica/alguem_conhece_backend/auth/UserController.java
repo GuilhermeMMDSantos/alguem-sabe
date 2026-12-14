@@ -8,9 +8,11 @@ import org.springframework.http.HttpStatus;
 import jakarta.validation.Valid;
 import com.fabrica.alguem_conhece_backend.auth.UserService;
 import com.fabrica.alguem_conhece_backend.auth.dto.CadastroUserResponse;
+import com.fabrica.alguem_conhece_backend.auth.dto.CadastroUserRequest;
+
 
 @RestController
-@RequestMapping("/users")
+@RequestMapping("/api/auth")
 public class UserController{
 
     private final UserService userService;

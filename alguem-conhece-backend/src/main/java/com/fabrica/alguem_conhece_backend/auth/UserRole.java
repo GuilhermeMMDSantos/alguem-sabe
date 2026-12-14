@@ -1,6 +1,6 @@
 package com.fabrica.alguem_conhece_backend.auth;
 
-public Enum UserRole{
+public enum UserRole{
     ADMIN,
     USER
 }

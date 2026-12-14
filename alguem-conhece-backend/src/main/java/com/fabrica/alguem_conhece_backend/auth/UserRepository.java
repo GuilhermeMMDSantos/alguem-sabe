@@ -3,5 +3,5 @@ package com.fabrica.alguem_conhece_backend.auth;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserRepository extends JpaRepository<User, Long>{
-    User findByNumeroTelefone(String numeroTelefone);
+    boolean existsByNumeroTelefone(String numeroTelefone);
 }
