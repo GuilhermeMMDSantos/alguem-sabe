@@ -1,59 +1,33 @@
-# AlguemConheceFrontend
+# Alguém Conhece
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
+Primeiro marco da plataforma: uma experiência de comunidade responsiva para pedir recomendações de produtos e serviços em Angola, inspirada no feed de comunidades do Reddit e na linguagem visual simples da Angopen.
 
-## Development server
+## Funcionalidades deste marco
 
-To start a local development server, run:
+- Feed de perguntas com pesquisa, categorias, ordenação e filtro sem respostas.
+- Publicação de perguntas, votos, guardados e respostas aninhadas.
+- Limite de 10 respostas por publicação; respostas novas ficam pendentes até à aprovação.
+- Modo de demonstração de moderação e progresso de recompensa: 1000 Kz por cada 10 respostas aprovadas; o pagamento é externo e o administrador regista a imagem do comprovativo.
+- Comprovativos aceites como imagem JPG, PNG ou WEBP, até 1,5 MB.
+- Espaços de publicidade nas duas laterais em ecrãs largos; navegação adaptada a telemóveis.
+- Estado guardado no `localStorage` do navegador.
 
-```bash
-ng serve
-```
+## Executar
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Na pasta `alguem-conhece-frontend`:
 
 ```bash
-ng generate --help
+npm install
+npm start
 ```
 
-## Building
-
-To build the project run:
+Abre `http://localhost:4200/`. Para validar:
 
 ```bash
-ng build
+npm run build
+npm test -- --watch=false
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+## Limites desta etapa
 
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+Este marco é um protótipo frontend: usa conteúdo de demonstração e guarda as alterações apenas no navegador. Não existe integração de pagamento: a transferência é feita externamente e o comprovativo em imagem é apenas registado na interface. A autenticação, API e base de dados do backend ainda não estão ligadas ao feed; a moderação e o registo do comprovativo não são persistidos no servidor. A integração dessas funções deve ser um marco seguinte, com autorização de administrador e registo persistente no servidor.
