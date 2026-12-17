@@ -13,7 +13,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-
+import com.fabrica.alguem_conhece_backend.jwt.JwtAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity

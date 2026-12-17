@@ -1,4 +1,5 @@
-package com.fabrica.alguem_conhece_backend.auth;
+package com.fabrica.alguem_conhece_backend.jwt;
+
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.userdetails.UserDetails;
 import java.util.Date;

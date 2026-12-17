@@ -6,9 +6,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import jakarta.validation.Valid;
-import com.fabrica.alguem_conhece_backend.auth.UserService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UserDetails;
 import com.fabrica.alguem_conhece_backend.auth.dto.CadastroUserResponse;
 import com.fabrica.alguem_conhece_backend.auth.dto.CadastroUserRequest;
+import com.fabrica.alguem_conhece_backend.auth.dto.LoginRequest;
+import com.fabrica.alguem_conhece_backend.auth.dto.LoginResponse;
+import com.fabrica.alguem_conhece_backend.jwt.JwtService;
 
 
 @RestController
