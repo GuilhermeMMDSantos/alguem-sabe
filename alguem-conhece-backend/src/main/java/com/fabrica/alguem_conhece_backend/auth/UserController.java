@@ -13,17 +13,28 @@ import com.fabrica.alguem_conhece_backend.auth.dto.CadastroUserRequest;
 
 @RestController
 @RequestMapping("/api/auth")
+@RequiredArgsConstructor
 public class UserController{
 
     private final UserService userService;
-
-    public UserController(UserService userService){
-        this.userService = userService;
-    }
+    private final AuthenticationManager authenticationManager;
+    private final CustomUserDetailsService userDetailsService;
+    private final JwtService jwtService;
 
     @PostMapping("/cadastrar")
     public ResponseEntity<CadastroUserResponse> cadastrarUser(@Valid @RequestBody CadastroUserRequest request) {
         CadastroUserResponse response = userService.cadastrarUser(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        authenticationManager.authenticate(
+            new UsernamePasswordAuthenticationToken(request.numeroTelefone(), request.senha()));
+
+        UserDetails userDetails = userDetailsService.loadUserByUsername(request.numeroTelefone());
+        String token = jwtService.generateToken(userDetails);
+
+        return ResponseEntity.ok(new LoginResponse(token, "Bearer"));
     }
 }
