@@ -1,0 +1,90 @@
+<main class="auth-page">
+  <a class="auth-brand" routerLink="/" aria-label="Alguém Conhece - página inicial">
+    <span class="brand-mark"><span></span><span></span><span></span></span>
+    <span>alguém<span class="brand-light">conhece</span></span>
+  </a>
+
+  <section class="auth-layout">
+    <div class="auth-story">
+      <span class="story-kicker"><span class="live-dot"></span> A COMUNIDADE QUE SABE</span>
+      <h1>Há sempre alguém que conhece.</h1>
+      <p>Encontra recomendações de produtos e serviços com a ajuda de quem já sabe onde procurar.</p>
+      <div class="story-note">
+        <span>Uma boa recomendação pode mudar o teu dia.</span>
+      </div>
+    </div>
+
+    <section class="auth-card" aria-labelledby="auth-title">
+      <div class="card-eyebrow">{{ isSignup() ? 'BEM-VINDO À COMUNIDADE' : 'QUE BOM TER-TE DE VOLTA' }}</div>
+      <h2 id="auth-title">{{ isSignup() ? 'Cria a tua conta' : 'Inicia sessão' }}</h2>
+      <p class="card-intro">
+        {{ isSignup() ? 'Junta-te a quem procura e partilha boas recomendações.' : 'Entra para continuar a descobrir e partilhar.' }}
+      </p>
+
+      @if (successMessage) {
+        <div class="form-message success-message" role="status">{{ successMessage }}</div>
+      }
+      @if (errorMessage) {
+        <div class="form-message error-message" role="alert">{{ errorMessage }}</div>
+      }
+
+      <form (ngSubmit)="submit()">
+        <label class="auth-label" for="phone">Número de telefone</label>
+        <div class="phone-field">
+          <span class="phone-prefix">+244</span>
+          <input
+            id="phone"
+            name="phone"
+            type="tel"
+            inputmode="numeric"
+            autocomplete="tel-national"
+            placeholder="923 000 000"
+            maxlength="9"
+            [(ngModel)]="phone"
+            required
+          >
+        </div>
+        <span class="field-hint">Usa o número angolano com 9 algarismos.</span>
+
+        <label class="auth-label password-label" for="password">Palavra-passe</label>
+        <input
+          class="auth-input"
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="{{ isSignup() ? 'new-password' : 'current-password' }}"
+          placeholder="A tua palavra-passe"
+          [(ngModel)]="password"
+          required
+        >
+
+        @if (isSignup()) {
+          <label class="auth-label confirm-label" for="confirm-password">Confirmar palavra-passe</label>
+          <input
+            class="auth-input"
+            id="confirm-password"
+            name="confirmPassword"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Repete a palavra-passe"
+            [(ngModel)]="confirmPassword"
+            required
+          >
+        }
+
+        <button class="submit-button" type="submit" [disabled]="isSubmitting">
+          {{ isSubmitting ? 'A processar...' : (isSignup() ? 'Criar conta' : 'Entrar') }}
+          @if (!isSubmitting) { <span aria-hidden="true">→</span> }
+        </button>
+      </form>
+
+      <div class="auth-switch">
+        {{ isSignup() ? 'Já tens uma conta?' : 'Ainda não tens conta?' }}
+        <a [routerLink]="isSignup() ? '/login' : '/cadastro'">{{ isSignup() ? 'Inicia sessão' : 'Cria uma conta' }}</a>
+      </div>
+      <a class="back-home" routerLink="/">← Voltar à página inicial</a>
+    </section>
+  </section>
+
+  <footer class="auth-footer"><span>© 2026 Alguém Conhece</span><span>Feito com cuidado em Angola <b>♥</b></span></footer>
+</main>

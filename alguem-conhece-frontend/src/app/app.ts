@@ -1,9 +1,9 @@
 import { isPlatformBrowser } from '@angular/common';
 import { afterNextRender, Component, computed, inject, PLATFORM_ID, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
-type Category = 'Serviços' | 'Produtos' | 'Tecnologia' | 'Casa' | 'Saúde' | 'Educação' | 'Transporte';
-type FeedView = 'Em destaque' | 'Recentes' | 'Sem resposta' | 'Guardados';
+type FeedView = 'Explorar' | 'Guardados';
 
 interface Answer {
   id: string;
@@ -17,7 +17,6 @@ interface Answer {
 
 interface Question {
   id: string;
-  category: Category;
   title: string;
   body: string;
   location: string;
@@ -25,9 +24,12 @@ interface Question {
   initials: string;
   color: string;
   time: string;
+  createdAt: number;
   votes: number;
   answers: Answer[];
 }
+
+type StoredQuestion = Omit<Question, 'createdAt'> & { createdAt?: number };
 
 interface PaymentProof {
   milestone: number;
@@ -36,10 +38,10 @@ interface PaymentProof {
   submittedAt: string;
 }
 
+const seedTime = Date.now();
 const starterQuestions: Question[] = [
   {
     id: 'q-1',
-    category: 'Serviços',
     title: 'Alguém conhece um bom técnico de ar condicionado em Luanda?',
     body: 'O meu AC deixou de arrefecer e procuro alguém de confiança para fazer uma avaliação e possível reparação. Se tiverem uma recomendação, agradeço também o contacto e uma ideia dos preços.',
     location: 'Luanda · Maianga',
@@ -47,6 +49,7 @@ const starterQuestions: Question[] = [
     initials: 'CM',
     color: 'lilac',
     time: 'há 12 min',
+    createdAt: seedTime - 12 * 60_000,
     votes: 18,
     answers: [
       { id: 'a-1', author: 'Paulo K.', initials: 'PK', color: 'mint', body: 'Recomendo a ClimaTech, na Maianga. Resolveram o meu problema no mesmo dia e deram garantia do serviço.', time: 'há 8 min', approved: true },
@@ -55,7 +58,6 @@ const starterQuestions: Question[] = [
   },
   {
     id: 'q-2',
-    category: 'Produtos',
     title: 'Onde encontrar painéis solares pequenos para apartamento?',
     body: 'Estou à procura de um kit compacto para alimentar o router, algumas luzes e carregar telemóveis. Alguém já comprou um aqui em Angola e pode partilhar a experiência?',
     location: 'Luanda · Talatona',
@@ -63,6 +65,7 @@ const starterQuestions: Question[] = [
     initials: 'NJ',
     color: 'blue',
     time: 'há 38 min',
+    createdAt: seedTime - 38 * 60_000,
     votes: 12,
     answers: [
       { id: 'a-3', author: 'Marta L.', initials: 'ML', color: 'rose', body: 'A SolStore tem kits de 300W. Comprei o meu há seis meses e continua a funcionar muito bem.', time: 'há 21 min', approved: true },
@@ -70,7 +73,6 @@ const starterQuestions: Question[] = [
   },
   {
     id: 'q-3',
-    category: 'Tecnologia',
     title: 'Preciso de uma gráfica que imprima pequenas quantidades de etiquetas',
     body: 'É para embalagens de um pequeno negócio. Procuro boa qualidade, mas não preciso de milhares de unidades. Conhecem alguma gráfica que aceite encomendas pequenas?',
     location: 'Benguela',
@@ -78,12 +80,12 @@ const starterQuestions: Question[] = [
     initials: 'JP',
     color: 'yellow',
     time: 'há 1 h',
+    createdAt: seedTime - 60 * 60_000,
     votes: 9,
     answers: [],
   },
   {
     id: 'q-4',
-    category: 'Casa',
     title: 'Recomendação de canalizador disponível ao fim de semana',
     body: 'Tenho uma fuga de água na cozinha e precisava de alguém de confiança que consiga passar este sábado. Agradeço recomendações na zona do Kilamba.',
     location: 'Luanda · Kilamba',
@@ -91,6 +93,7 @@ const starterQuestions: Question[] = [
     initials: 'AF',
     color: 'mint',
     time: 'há 2 h',
+    createdAt: seedTime - 2 * 60 * 60_000,
     votes: 7,
     answers: [
       { id: 'a-4', author: 'Manuel T.', initials: 'MT', color: 'peach', body: 'Posso ajudar. Trabalho na zona do Kilamba e tenho disponibilidade sábado de manhã. Envia mensagem para combinarmos.', time: 'há 1 h', approved: true },
@@ -98,21 +101,18 @@ const starterQuestions: Question[] = [
   },
 ];
 
-const categories: Category[] = ['Serviços', 'Produtos', 'Tecnologia', 'Casa', 'Saúde', 'Educação', 'Transporte'];
-
 @Component({
-  imports: [FormsModule],
-  selector: 'app-root',
+  imports: [FormsModule, RouterLink],
+  selector: 'app-home',
   templateUrl: './app.html',
 })
 export class App {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly storageKey = 'alguem-conhece-mvp-v1';
 
-  protected readonly categories = categories;
   protected readonly questions = signal<Question[]>(starterQuestions);
-  protected readonly activeCategory = signal<Category | 'Todas'>('Todas');
-  protected readonly activeView = signal<FeedView>('Em destaque');
+  protected readonly activeView = signal<FeedView>('Explorar');
+  protected readonly underFiveResponsesOnly = signal(false);
   protected readonly searchTerm = signal('');
   protected readonly expandedQuestionId = signal<string | null>('q-1');
   protected readonly savedQuestionIds = signal<string[]>([]);
@@ -123,7 +123,6 @@ export class App {
   protected readonly toastMessage = signal('');
   protected readonly draftTitle = signal('');
   protected readonly draftBody = signal('');
-  protected readonly draftCategory = signal<Category>('Serviços');
   protected readonly draftLocation = signal('');
   protected readonly answerDrafts = signal<Record<string, string>>({});
   protected readonly paymentProofs = signal<PaymentProof[]>([]);
@@ -136,54 +135,39 @@ export class App {
       0,
     ),
   );
-  protected readonly approvedAnswerTotal = computed(() =>
-    this.questions().reduce(
-      (total, question) => total + question.answers.filter((answer) => answer.approved).length,
-      0,
-    ),
-  );
   protected readonly rewardProgress = computed(() => {
     const contributions = this.approvedContributions();
     return contributions > 0 && contributions % 10 === 0 ? 10 : contributions % 10;
   });
   protected readonly rewardsUnlocked = computed(() => Math.floor(this.approvedContributions() / 10));
-  protected readonly isCommunityMember = signal(false);
   protected readonly visibleQuestions = computed(() => {
-    const category = this.activeCategory();
     const view = this.activeView();
     const term = this.searchTerm().trim().toLocaleLowerCase('pt');
-    let result = this.questions().filter((question) => {
-      const hasVisibleAnswer = question.answers.some((answer) => answer.approved);
-      const matchesCategory = category === 'Todas' || question.category === category;
-      const matchesTerm =
-        !term ||
-        `${question.title} ${question.body} ${question.location} ${question.category}`
-          .toLocaleLowerCase('pt')
-          .includes(term);
-      const matchesView =
-        (view !== 'Sem resposta' || !hasVisibleAnswer) &&
-        (view !== 'Guardados' || this.savedQuestionIds().includes(question.id));
-      return matchesCategory && matchesTerm && matchesView;
-    });
-
-    if (view === 'Em destaque') {
-      result = [...result].sort((a, b) => b.votes + b.answers.length * 3 - (a.votes + a.answers.length * 3));
-    }
-
-    return result;
+    return this.questions()
+      .filter((question) => {
+        const matchesTerm =
+          !term ||
+          `${question.title} ${question.body} ${question.location}`
+            .toLocaleLowerCase('pt')
+            .includes(term);
+        const matchesSaved = view !== 'Guardados' || this.savedQuestionIds().includes(question.id);
+        const matchesAnswerLimit = !this.underFiveResponsesOnly() || question.answers.length < 5;
+        return matchesTerm && matchesSaved && matchesAnswerLimit;
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
   });
 
   constructor() {
     afterNextRender(() => this.restoreFromStorage());
   }
 
-  protected setCategory(category: Category | 'Todas'): void {
-    this.activeCategory.set(category);
+  protected setView(view: FeedView): void {
+    this.activeView.set(view);
     this.isMobileMenuOpen.set(false);
   }
 
-  protected setView(view: FeedView): void {
-    this.activeView.set(view);
+  protected toggleUnderFiveResponses(): void {
+    this.underFiveResponsesOnly.update((enabled) => !enabled);
   }
 
   protected toggleQuestion(questionId: string): void {
@@ -220,8 +204,8 @@ export class App {
   protected submitAnswer(question: Question): void {
     const body = this.answerText(question.id).trim();
     if (!body) return;
-    if (question.answers.length >= 10) {
-      this.showToast('Esta publicação já atingiu o limite de 10 respostas.');
+    if (question.answers.length >= 5) {
+      this.showToast('Esta publicação já atingiu o limite de 5 respostas.');
       return;
     }
 
@@ -287,7 +271,6 @@ export class App {
 
     const question: Question = {
       id: `q-${Date.now()}`,
-      category: this.draftCategory(),
       title,
       body,
       location: this.draftLocation().trim() || 'Angola',
@@ -295,12 +278,12 @@ export class App {
       initials: 'TU',
       color: 'blue',
       time: 'agora',
+      createdAt: Date.now(),
       votes: 1,
       answers: [],
     };
     this.questions.update((items) => [question, ...items]);
-    this.activeCategory.set('Todas');
-    this.activeView.set('Recentes');
+    this.activeView.set('Explorar');
     this.expandedQuestionId.set(question.id);
     this.draftTitle.set('');
     this.draftBody.set('');
@@ -313,11 +296,6 @@ export class App {
   protected toggleAdminMode(): void {
     this.adminMode.update((enabled) => !enabled);
     this.showToast(this.adminMode() ? 'Modo de moderação activo.' : 'Modo de moderação desactivado.');
-  }
-
-  protected toggleCommunityMembership(): void {
-    this.isCommunityMember.update((joined) => !joined);
-    this.showToast(this.isCommunityMember() ? 'Já fazes parte desta comunidade!' : 'Saíste da comunidade.');
   }
 
   protected submitPaymentProof(event: Event): void {
@@ -391,19 +369,6 @@ export class App {
     return question.answers.filter((answer) => answer.approved).length;
   }
 
-  protected categoryIcon(category: Category): string {
-    const icons: Record<Category, string> = {
-      'Serviços': '✳',
-      'Produtos': '◇',
-      'Tecnologia': '⌘',
-      'Casa': '⌂',
-      'Saúde': '＋',
-      'Educação': '▤',
-      'Transporte': '↗',
-    };
-    return icons[category];
-  }
-
   private restoreFromStorage(): void {
     if (!isPlatformBrowser(this.platformId)) return;
     const saved = window.localStorage.getItem(this.storageKey);
@@ -411,12 +376,23 @@ export class App {
 
     try {
       const state = JSON.parse(saved) as {
-        questions?: Question[];
+        questions?: StoredQuestion[];
         savedQuestionIds?: string[];
         votedQuestionIds?: string[];
         paymentProofs?: PaymentProof[];
       };
-      if (Array.isArray(state.questions)) this.questions.set(state.questions);
+      if (Array.isArray(state.questions)) {
+        const fallbackCreatedAt = Date.now();
+        this.questions.set(
+          state.questions.map((question, index) => ({
+            ...question,
+            createdAt:
+              typeof question.createdAt === 'number' && Number.isFinite(question.createdAt)
+                ? question.createdAt
+                : fallbackCreatedAt - index,
+          })),
+        );
+      }
       if (Array.isArray(state.savedQuestionIds)) this.savedQuestionIds.set(state.savedQuestionIds);
       if (Array.isArray(state.votedQuestionIds)) this.votedQuestionIds.set(state.votedQuestionIds);
       if (Array.isArray(state.paymentProofs)) this.paymentProofs.set(state.paymentProofs);
