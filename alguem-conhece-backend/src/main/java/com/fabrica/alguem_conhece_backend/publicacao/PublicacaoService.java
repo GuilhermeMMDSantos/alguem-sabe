@@ -4,8 +4,11 @@ import com.fabrica.alguem_conhece_backend.auth.User;
 import com.fabrica.alguem_conhece_backend.auth.UserRepository;
 import com.fabrica.alguem_conhece_backend.auth.UserRole;
 import com.fabrica.alguem_conhece_backend.publicacao.dto.ComentarioResponse;
+import com.fabrica.alguem_conhece_backend.publicacao.dto.ComentarioDoUtilizadorResponse;
 import com.fabrica.alguem_conhece_backend.publicacao.dto.CriarComentarioRequest;
+import com.fabrica.alguem_conhece_backend.publicacao.dto.CriarDenunciaPublicacaoRequest;
 import com.fabrica.alguem_conhece_backend.publicacao.dto.CriarPublicacaoRequest;
+import com.fabrica.alguem_conhece_backend.publicacao.dto.DenunciaPublicacaoResponse;
 import com.fabrica.alguem_conhece_backend.publicacao.dto.PublicacaoResponse;
 import com.fabrica.alguem_conhece_backend.storage.SupabaseStorageService;
 import java.util.List;
@@ -21,17 +24,20 @@ public class PublicacaoService {
 
   private final PublicacaoRepository publicacaoRepository;
   private final ComentarioRepository comentarioRepository;
+  private final DenunciaPublicacaoRepository denunciaRepository;
   private final UserRepository userRepository;
   private final SupabaseStorageService storageService;
 
   public PublicacaoService(
       PublicacaoRepository publicacaoRepository,
       ComentarioRepository comentarioRepository,
+      DenunciaPublicacaoRepository denunciaRepository,
       UserRepository userRepository,
       SupabaseStorageService storageService
   ) {
     this.publicacaoRepository = publicacaoRepository;
     this.comentarioRepository = comentarioRepository;
+    this.denunciaRepository = denunciaRepository;
     this.userRepository = userRepository;
     this.storageService = storageService;
   }
@@ -40,6 +46,29 @@ public class PublicacaoService {
   public List<PublicacaoResponse> listarPublicacoes() {
     return publicacaoRepository.findAllByOrderByCriadaEmDesc().stream()
         .map(this::toPublicacaoResponse)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<PublicacaoResponse> listarMinhasPublicacoes(UserDetails userDetails) {
+    User user = getUser(userDetails);
+    return publicacaoRepository.findAllByAutor_IdOrderByCriadaEmDesc(user.getId()).stream()
+        .map(this::toPublicacaoResponse)
+        .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<ComentarioDoUtilizadorResponse> listarMeusComentarios(UserDetails userDetails) {
+    User user = getUser(userDetails);
+    return comentarioRepository.findAllByAutor_IdOrderByCriadaEmDesc(user.getId()).stream()
+        .map(comment -> new ComentarioDoUtilizadorResponse(
+            comment.getId(),
+            comment.getTexto(),
+            true,
+            comment.getCriadaEm(),
+            comment.getPublicacao().getId(),
+            comment.getPublicacao().getTitulo()
+        ))
         .toList();
   }
 
@@ -61,11 +90,54 @@ public class PublicacaoService {
   @Transactional(readOnly = true)
   public List<ComentarioResponse> listarComentarios(Long publicacaoId, UserDetails userDetails) {
     ensurePublicationExists(publicacaoId);
-    User user = getUser(userDetails);
-    List<Comentario> comments = user.getRole() == UserRole.ADMIN
-        ? comentarioRepository.findAllByPublicacao_IdOrderByCriadaEmAsc(publicacaoId)
-        : comentarioRepository.findVisibleToUser(publicacaoId, user.getNumeroTelefone());
-    return comments.stream().map(comment -> toComentarioResponse(comment, user)).toList();
+    User viewer = userDetails == null ? null : getUser(userDetails);
+    List<Comentario> comments = comentarioRepository.findAllByPublicacao_IdOrderByCriadaEmAsc(publicacaoId);
+    return comments.stream().map(comment -> toComentarioResponse(comment, viewer)).toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<DenunciaPublicacaoResponse> listarDenuncias(UserDetails userDetails) {
+    requireAdmin(userDetails);
+    return denunciaRepository.findAllByOrderByCriadaEmDesc().stream()
+        .map(this::toDenunciaResponse)
+        .toList();
+  }
+
+  @Transactional
+  public DenunciaPublicacaoResponse denunciarPublicacao(
+      Long publicacaoId,
+      CriarDenunciaPublicacaoRequest request,
+      UserDetails userDetails
+  ) {
+    User reporter = getUser(userDetails);
+    Publicacao publicacao = getPublication(publicacaoId);
+    if (publicacao.getAutor().getId().equals(reporter.getId())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Não podes denunciar a tua própria publicação.");
+    }
+    if (denunciaRepository.existsByPublicacao_IdAndDenunciante_Id(publicacaoId, reporter.getId())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Já denunciaste esta publicação.");
+    }
+
+    DenunciaPublicacao denuncia = new DenunciaPublicacao();
+    denuncia.setPublicacao(publicacao);
+    denuncia.setDenunciante(reporter);
+    denuncia.setMotivo(request.motivo().trim());
+    return toDenunciaResponse(denunciaRepository.save(denuncia));
+  }
+
+  @Transactional
+  public void removerPublicacao(Long publicacaoId, UserDetails userDetails) {
+    requireAdmin(userDetails);
+    Publicacao publicacao = getPublication(publicacaoId);
+    denunciaRepository.deleteAllByPublicacao_Id(publicacaoId);
+    comentarioRepository.deleteAllByPublicacao_Id(publicacaoId);
+    publicacaoRepository.delete(publicacao);
+  }
+
+  @Transactional
+  public void removerComentario(Long publicacaoId, Long comentarioId, UserDetails userDetails) {
+    requireAdmin(userDetails);
+    comentarioRepository.delete(getComment(publicacaoId, comentarioId));
   }
 
   @Transactional
@@ -86,32 +158,15 @@ public class PublicacaoService {
     User user = getUser(userDetails);
     Comentario comment = new Comentario();
     comment.setTexto(request.texto().trim());
-    comment.setAprovado(false);
+    comment.setAprovado(true);
     comment.setPublicacao(publicacao);
     comment.setAutor(user);
     return toComentarioResponse(comentarioRepository.save(comment), user);
   }
 
-  @Transactional
-  public ComentarioResponse aprovarComentario(
-      Long publicacaoId,
-      Long comentarioId,
-      UserDetails userDetails
-  ) {
-    User moderator = requireAdmin(userDetails);
-    Comentario comment = getComment(publicacaoId, comentarioId);
-    comment.setAprovado(true);
-    return toComentarioResponse(comentarioRepository.save(comment), moderator);
-  }
-
-  @Transactional
-  public void removerComentario(Long publicacaoId, Long comentarioId, UserDetails userDetails) {
-    requireAdmin(userDetails);
-    comentarioRepository.delete(getComment(publicacaoId, comentarioId));
-  }
-
   private PublicacaoResponse toPublicacaoResponse(Publicacao publicacao) {
     Long id = publicacao.getId();
+    long commentCount = comentarioRepository.countByPublicacao_Id(id);
     return new PublicacaoResponse(
         id,
         publicacao.getTitulo(),
@@ -120,23 +175,39 @@ public class PublicacaoService {
         List.copyOf(publicacao.getImagens()),
         "Membro da comunidade",
         publicacao.getCriadaEm(),
-        comentarioRepository.countByPublicacao_Id(id),
-        comentarioRepository.countByPublicacao_IdAndAprovadoTrue(id)
+        commentCount,
+        commentCount
     );
   }
 
   private ComentarioResponse toComentarioResponse(Comentario comment, User viewer) {
+    boolean authoredByViewer = viewer != null && comment.getAutor().getId().equals(viewer.getId());
     return new ComentarioResponse(
         comment.getId(),
         comment.getTexto(),
         "Membro da comunidade",
-        comment.isAprovado(),
-        comment.getAutor().getId().equals(viewer.getId()),
+        true,
+        authoredByViewer,
         comment.getCriadaEm()
     );
   }
 
+  private DenunciaPublicacaoResponse toDenunciaResponse(DenunciaPublicacao denuncia) {
+    Publicacao publicacao = denuncia.getPublicacao();
+    return new DenunciaPublicacaoResponse(
+        denuncia.getId(),
+        publicacao.getId(),
+        publicacao.getTitulo(),
+        publicacao.getDetalhes(),
+        denuncia.getMotivo(),
+        denuncia.getCriadaEm()
+    );
+  }
+
   private User getUser(UserDetails userDetails) {
+    if (userDetails == null) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Inicia sessão para continuar.");
+    }
     return userRepository.findByNumeroTelefone(userDetails.getUsername())
         .orElseThrow(() -> new ResponseStatusException(
             HttpStatus.UNAUTHORIZED,
@@ -147,9 +218,14 @@ public class PublicacaoService {
   private User requireAdmin(UserDetails userDetails) {
     User user = getUser(userDetails);
     if (user.getRole() != UserRole.ADMIN) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Apenas moderadores podem rever respostas.");
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Apenas administradores podem moderar conteúdo.");
     }
     return user;
+  }
+
+  private Publicacao getPublication(Long publicacaoId) {
+    return publicacaoRepository.findById(publicacaoId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Publicação não encontrada."));
   }
 
   private void ensurePublicationExists(Long publicacaoId) {

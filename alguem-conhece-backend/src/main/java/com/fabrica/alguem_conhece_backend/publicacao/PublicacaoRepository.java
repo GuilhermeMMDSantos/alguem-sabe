@@ -11,6 +11,8 @@ import org.springframework.data.repository.query.Param;
 public interface PublicacaoRepository extends JpaRepository<Publicacao, Long> {
   List<Publicacao> findAllByOrderByCriadaEmDesc();
 
+  List<Publicacao> findAllByAutor_IdOrderByCriadaEmDesc(Long autorId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select publicacao from Publicacao publicacao where publicacao.id = :id")
   Optional<Publicacao> findByIdForUpdate(@Param("id") Long id);
