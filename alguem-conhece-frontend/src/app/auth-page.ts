@@ -14,6 +14,7 @@ interface AuthError {
 interface LoginResponse {
   token: string;
   tipo: string;
+  role: string;
 }
 
 interface RegistrationResponse {
@@ -92,6 +93,7 @@ export class AuthPage {
               return;
             }
             window.sessionStorage.setItem('alguem-conhece-token', response.token);
+            window.sessionStorage.setItem('alguem-conhece-role', response.role);
           } else if (!('token' in response)) {
             this.errorMessage = 'O servidor não devolveu um token de sessão. Tenta novamente.';
             return;

@@ -65,7 +65,7 @@ button { color: inherit; }
 .search-box input::placeholder { color: #9da69f; }
 .search-box kbd { border: 1px solid #e4e8e4; background: #fff; padding: 3px 5px; border-radius: 4px; white-space: nowrap; color: #96a098; font: 10px "DM Mono", monospace; }
 .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 19px; }
-.auth-nav { color: #526157; font-size: 12px; font-weight: 650; text-decoration: none; }
+.auth-nav { padding: 0; border: 0; color: #526157; background: transparent; font-size: 12px; font-weight: 650; text-decoration: none; cursor: pointer; }
 .auth-nav:hover { color: var(--green); }
 .auth-signup { min-height: 36px; text-decoration: none; }
 .button { border: 1px solid transparent; border-radius: 6px; cursor: pointer; display: inline-flex; gap: 9px; align-items: center; justify-content: center; transition: background .16s ease, transform .16s ease; font-size: 12px; font-weight: 650; }
@@ -153,8 +153,11 @@ button { color: inherit; }
 .question-title { display: block; margin: 9px 0 6px; padding: 0; border: 0; background: none; text-align: left; color: #29352f; font-size: 15px; font-weight: 700; line-height: 1.45; cursor: pointer; }
 .question-title:hover { color: var(--green-dark); }
 .question-body { margin: 0; color: #758078; font-size: 12px; line-height: 1.65; }
+.question-images { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.question-image-link { display: block; width: min(28%, 120px); min-width: 78px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 5px; background: #f0f3ef; }
+.question-image-link img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .question-actions { min-height: 32px; display: flex; align-items: center; gap: 13px; padding-top: 10px; }
-.action-link, .icon-action { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: #78867d; background: transparent; font-size: 10px; cursor: pointer; }
+.action-link, .icon-action { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; color: #78867d; background: transparent; font-size: 10px; cursor: pointer; text-decoration: none; }
 .action-link:hover, .icon-action:hover { color: var(--green); }
 .action-link svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .author-chip { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: #8c968f; font-size: 10px; }
@@ -220,10 +223,24 @@ button { color: inherit; }
 
 .floating-create { display: none; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; background: #19251f66; backdrop-filter: blur(3px); }
-.create-modal { width: min(100%, 510px); padding: 25px; border: 1px solid #e8ece7; border-radius: 10px; background: #fff; box-shadow: 0 22px 65px #1c302524; }
+.create-modal { width: min(100%, 510px); max-height: calc(100vh - 40px); overflow-y: auto; padding: 25px; border: 1px solid #e8ece7; border-radius: 10px; background: #fff; box-shadow: 0 22px 65px #1c302524; }
 .modal-heading { display: flex; justify-content: space-between; align-items: flex-start; }.modal-heading h2 { margin: 6px 0 0; color: #2e4035; font: 400 27px "DM Serif Display", Georgia, serif; }.close-modal { width: 28px; height: 28px; color: #8e9991; font-size: 24px; }
 .modal-intro { margin: 6px 0 19px; color: #879189; font-size: 10px; }.field-label { display: grid; gap: 6px; margin-bottom: 13px; color: #526157; font-size: 9px; font-weight: 700; }
 .field-label input, .field-label textarea, .field-label select { width: 100%; min-width: 0; padding: 10px; border: 1px solid #e5eae5; border-radius: 5px; outline: 0; color: #354139; background: #fff; font-size: 10px; font-weight: 400; transition: border-color .15s, box-shadow .15s; }.field-label input::placeholder, .field-label textarea::placeholder { color: #a5ada6; }.field-label textarea { resize: vertical; line-height: 1.55; }
+.image-upload-field { display: grid; justify-items: start; gap: 7px; margin-bottom: 13px; }
+.image-upload-label { color: #526157; font-size: 9px; font-weight: 700; }
+.image-upload-button { position: relative; display: inline-flex; min-height: 33px; align-items: center; padding: 0 10px; border: 1px solid #e1e8e1; border-radius: 5px; color: #4c7755; background: #fff; font-size: 9px; font-weight: 650; cursor: pointer; }
+.image-upload-button:hover { background: #f7faf4; }
+.image-upload-button:focus-within { outline: 2px solid #75a57a; outline-offset: 2px; }
+.image-upload-button.upload-disabled { opacity: .55; cursor: not-allowed; }
+.image-upload-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.image-upload-hint { color: #929b93; font-size: 8px; }
+.image-upload-error { color: #a44f45; font-size: 9px; }
+.attachment-previews { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.attachment-preview { position: relative; display: grid; gap: 4px; min-width: 0; padding: 4px; border: 1px solid #e5eae5; border-radius: 5px; }
+.attachment-preview img { width: 100%; aspect-ratio: 4 / 3; border-radius: 3px; object-fit: cover; background: #f0f3ef; }
+.attachment-preview > span { overflow: hidden; color: #758078; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-preview button { position: absolute; top: 7px; right: 7px; width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 50%; color: #fff; background: #26332cbb; font-size: 15px; cursor: pointer; }
 .modal-note { display: flex; gap: 7px; align-items: center; padding: 9px; border-radius: 5px; color: #788579; background: #f5f8f2; font-size: 9px; }.modal-note span { color: #789a7c; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px; }.modal-actions .button-primary { min-width: 143px; }
 .toast-message { position: fixed; z-index: 60; bottom: 25px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 11px 15px; border-radius: 6px; color: #fff; background: #293c31; box-shadow: 0 5px 20px #1d302533; font-size: 10px; white-space: nowrap; animation: toast-in .18s ease-out; }.toast-message span { color: #a5d2ac; }

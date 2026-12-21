@@ -17,8 +17,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         Fazer uma pergunta
       </button>
-      <a class="auth-nav" routerLink="/login">Entrar</a>
-      <a class="button button-primary auth-signup" routerLink="/cadastro">Criar conta</a>
+      @if (isAuthenticated()) {
+        <button class="auth-nav logout-button" type="button" (click)="logout()">Sair</button>
+      } @else {
+        <a class="auth-nav" routerLink="/login">Entrar</a>
+        <a class="button button-primary auth-signup" routerLink="/cadastro">Criar conta</a>
+      }
     </div>
   </div>
 </header>
@@ -100,17 +104,35 @@
           </div>
           <div class="question-main">
             <div class="question-meta">
-              <span>{{ question.location }}</span>
-              <span class="meta-dot">·</span>
+              @if (question.location) {
+                <span>{{ question.location }}</span>
+                <span class="meta-dot">·</span>
+              }
               <span>{{ question.time }}</span>
             </div>
             <button class="question-title" (click)="toggleQuestion(question.id)">{{ question.title }}</button>
             <p class="question-body">{{ question.body }}</p>
+            @if (question.images.length > 0) {
+              <div class="question-images" [attr.aria-label]="'Imagens anexadas à publicação: ' + question.title">
+                @for (image of question.images; track image) {
+                  <a class="question-image-link" [href]="image" target="_blank" rel="noopener noreferrer">
+                    <img [src]="image" [alt]="'Imagem anexada: ' + question.title" loading="lazy">
+                  </a>
+                }
+              </div>
+            }
             <div class="question-actions">
-              <button class="action-link" (click)="toggleQuestion(question.id)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4a7.5 7.5 0 1 1 16-5.5Z" /></svg>
-                {{ approvedAnswerCount(question) }} respostas
-              </button>
+              @if (isAuthenticated()) {
+                <button class="action-link" (click)="toggleQuestion(question.id)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4a7.5 7.5 0 1 1 16-5.5Z" /></svg>
+                  {{ approvedAnswerCount(question) }} respostas
+                </button>
+              } @else {
+                <a class="action-link" routerLink="/login">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4a7.5 7.5 0 1 1 16-5.5Z" /></svg>
+                  Entrar para ver respostas
+                </a>
+              }
               <span class="author-chip"><span class="avatar avatar-small" [attr.data-color]="question.color">{{ question.initials }}</span> {{ question.author }}</span>
               <button class="icon-action save-action" [class.saved]="savedQuestionIds().includes(question.id)" [attr.aria-label]="savedQuestionIds().includes(question.id) ? 'Remover dos guardados' : 'Guardar pergunta'" (click)="toggleSaved(question.id)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z" /></svg>
@@ -120,11 +142,17 @@
               </button>
             </div>
 
-            @if (expandedQuestionId() === question.id) {
+            @if (isAuthenticated() && expandedQuestionId() === question.id) {
               <div class="answers-panel">
-                <div class="answers-heading"><span>RESPOSTAS</span><span>{{ question.answers.length }}/5</span></div>
+                <div class="answers-heading"><span>RESPOSTAS</span><span>{{ question.answerCount }}/5</span></div>
+                @if (isLoadingComments(question.id)) {
+                  <p class="limit-note">A carregar respostas...</p>
+                } @else if (commentError(question.id)) {
+                  <p class="limit-note" role="alert">{{ commentError(question.id) }}</p>
+                  <button class="action-link" (click)="loadComments(question.id)">Tentar novamente</button>
+                } @else {
                 @for (answer of question.answers; track answer.id) {
-                  @if (answer.approved || adminMode()) {
+                  @if (answer.approved || adminMode() || answer.author === 'Tu') {
                     <div class="answer-row" [class.answer-pending]="!answer.approved">
                       <span class="avatar avatar-small" [attr.data-color]="answer.color">{{ answer.initials }}</span>
                       <div class="answer-content">
@@ -142,7 +170,7 @@
                     </div>
                   }
                 }
-                @if (question.answers.length >= 5) {
+                @if (question.answerCount >= 5) {
                   <p class="limit-note">Esta publicação atingiu o limite de 5 respostas.</p>
                 } @else {
                   <div class="answer-composer">
@@ -153,16 +181,25 @@
                     </div>
                   </div>
                 }
+                }
               </div>
             }
           </div>
         </article>
       } @empty {
         <div class="empty-state">
+        @if (isLoadingPosts()) {
+          <h3>A carregar publicações...</h3>
+        } @else if (postsError()) {
+          <h3>Não foi possível carregar as publicações</h3>
+          <p>{{ postsError() }}</p>
+          <button class="button button-primary" (click)="loadQuestions()">Tentar novamente</button>
+        } @else {
           <span>⌕</span>
           <h3>Não encontrámos perguntas</h3>
           <p>Experimenta outra pesquisa ou faz uma pergunta à comunidade.</p>
           <button class="button button-primary" (click)="openCreate()">Fazer uma pergunta</button>
+        }
         </div>
       }
       <div class="feed-end"><span></span><span>Estás a par de tudo</span><span></span></div>
@@ -174,10 +211,12 @@
       <div class="reward-topline"><span class="reward-icon">✳</span><span>RECOMPENSAS</span></div>
       <h3>A tua ajuda<br>faz a diferença.</h3>
       <p>Recebe 500 Kz por cada 10 respostas aprovadas.</p>
+      @if (isAuthenticated()) {
       <div class="reward-progress-label"><span>O teu progresso</span><strong>{{ rewardProgress() }}/10</strong></div>
       <div class="progress-track"><span [style.width.%]="rewardProgress() * 10"></span></div>
       <div class="reward-foot"><span>{{ approvedContributions() }} respostas aprovadas</span><span>{{ rewardsUnlocked() }} recompensas</span></div>
-      @if (adminMode() && rewardsUnlocked() > paymentProofs().length) {
+      }
+      @if (isAdmin() && adminMode() && rewardsUnlocked() > paymentProofs().length) {
         <div class="proof-upload">
           <strong>Pagamento feito fora da plataforma?</strong>
           <span>Anexa a imagem do comprovativo para registar a recompensa.</span>
@@ -218,13 +257,43 @@
 @if (isCreateOpen()) {
   <div class="modal-backdrop" (click)="closeCreate()">
     <section class="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
-      <div class="modal-heading"><div><span class="section-kicker">A COMUNIDADE PODE AJUDAR</span><h2 id="create-title">O que procuras?</h2></div><button class="icon-button close-modal" aria-label="Fechar" (click)="closeCreate()">×</button></div>
+      <div class="modal-heading"><div><span class="section-kicker">A COMUNIDADE PODE AJUDAR</span><h2 id="create-title">O que procuras?</h2></div><button class="icon-button close-modal" aria-label="Fechar" [disabled]="isPublishingQuestion()" (click)="closeCreate()">×</button></div>
       <p class="modal-intro">Diz-nos que produto ou serviço procuras. A comunidade pode recomendar onde encontrar.</p>
       <label class="field-label">O que procuras?<input type="text" maxlength="120" [value]="draftTitle()" (input)="draftTitle.set($any($event.target).value)" placeholder="Ex.: Onde encontro um bom técnico de ar condicionado?"></label>
       <label class="field-label">Mais detalhes<textarea rows="4" maxlength="700" [value]="draftBody()" (input)="draftBody.set($any($event.target).value)" placeholder="Partilha detalhes que ajudem a comunidade a recomendar..."></textarea></label>
-      <label class="field-label">Localização<input type="text" maxlength="60" [value]="draftLocation()" (input)="draftLocation.set($any($event.target).value)" placeholder="Ex.: Luanda, Maianga"></label>
+      <label class="field-label">Localização (opcional)<input type="text" maxlength="60" [value]="draftLocation()" (input)="draftLocation.set($any($event.target).value)" placeholder="Ex.: Luanda, Maianga"></label>
+      <div class="image-upload-field">
+        <span class="image-upload-label">Imagens (opcional)</span>
+        <label class="image-upload-button" [class.upload-disabled]="isReadingDraftImages() || isPublishingQuestion() || draftImages().length >= 3">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            aria-label="Anexar imagens à publicação"
+            [disabled]="isReadingDraftImages() || isPublishingQuestion() || draftImages().length >= 3"
+            (change)="addDraftImages($event)"
+          >
+          {{ isUploadingDraftImages() ? 'A enviar imagens...' : isReadingDraftImages() ? 'A carregar imagens...' : '＋ Anexar imagens' }}
+        </label>
+        <small class="image-upload-hint">JPG, PNG ou WEBP · até 3 imagens · máximo 1 MB no total</small>
+        @if (draftImageError()) {
+          <span class="image-upload-error" role="alert">{{ draftImageError() }}</span>
+        }
+        @if (draftImages().length > 0) {
+          <div class="attachment-previews">
+            @for (image of draftImages(); track image.dataUrl; let index = $index) {
+              <div class="attachment-preview">
+                <img [src]="image.dataUrl" [alt]="image.fileName">
+                <span [title]="image.fileName">{{ image.fileName }}</span>
+                <button type="button" [attr.aria-label]="'Remover imagem ' + image.fileName" [disabled]="isPublishingQuestion()" (click)="removeDraftImage(index)">×</button>
+              </div>
+            }
+          </div>
+        }
+      </div>
       <div class="modal-note"><span>ⓘ</span> As publicações têm um limite de 5 respostas.</div>
-      <div class="modal-actions"><button class="button button-quiet" (click)="closeCreate()">Cancelar</button><button class="button button-primary" [disabled]="!draftTitle().trim() || !draftBody().trim()" (click)="createQuestion()">Publicar pergunta <span>→</span></button></div>
+      @if (draftPostError()) { <p class="image-upload-error" role="alert">{{ draftPostError() }}</p> }
+      <div class="modal-actions"><button class="button button-quiet" [disabled]="isPublishingQuestion()" (click)="closeCreate()">Cancelar</button><button class="button button-primary" [disabled]="!draftTitle().trim() || !draftBody().trim() || isReadingDraftImages() || isPublishingQuestion()" (click)="createQuestion()">{{ isPublishingQuestion() ? 'A publicar...' : 'Publicar pergunta' }} <span>→</span></button></div>
     </section>
   </div>
 }
@@ -233,7 +302,9 @@
   <div class="toast-message" role="status"><span>✓</span>{{ toastMessage() }}</div>
 }
 
+@if (isAdmin()) {
 <button class="admin-toggle" [class.admin-active]="adminMode()" (click)="toggleAdminMode()" [attr.aria-label]="adminMode() ? 'Sair do modo de moderação' : 'Abrir modo de moderação'">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6z" /><path d="m9 12 2 2 4-4" /></svg>
   @if (pendingAnswers() > 0) { <span>{{ pendingAnswers() }}</span> }
 </button>
+}

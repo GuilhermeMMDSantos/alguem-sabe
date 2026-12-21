@@ -41,6 +41,8 @@ public class UserController{
         UserDetails userDetails = userDetailsService.loadUserByUsername(request.numeroTelefone());
         String token = jwtService.generateToken(userDetails);
 
-        return ResponseEntity.ok(new LoginResponse(token, "Bearer"));
+        String role = userDetails.getAuthorities().iterator().next().getAuthority()
+            .replaceFirst("^ROLE_", "");
+        return ResponseEntity.ok(new LoginResponse(token, "Bearer", role));
     }
 }
