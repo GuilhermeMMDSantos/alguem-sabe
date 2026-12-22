@@ -110,6 +110,11 @@ public class NotificacaoService {
   }
 
   @Transactional
+  public void notificarContacto(User destinatario, TipoNotificacao tipo, String mensagem, Publicacao publicacao) {
+    notificacaoRepository.save(criar(destinatario, tipo, mensagem, publicacao));
+  }
+
+  @Transactional
   public void removerDaPublicacao(Long publicacaoId) {
     notificacaoRepository.deleteAllByPublicacao_Id(publicacaoId);
   }

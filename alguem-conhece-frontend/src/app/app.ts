@@ -1,4 +1,4 @@
-import { isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   afterNextRender,
@@ -19,7 +19,7 @@ import { CommunityLogo } from './community-logo';
 import { ProfilePage } from './profile-page';
 
 type FeedView = 'Explorar' | 'A acompanhar';
-type NotificationType = 'NOVO_COMENTARIO' | 'MARCO_COMENTARIOS' | 'PUBLICACAO_REPROVADA';
+type NotificationType = 'NOVO_COMENTARIO' | 'MARCO_COMENTARIOS' | 'PUBLICACAO_REPROVADA' | 'PEDIDO_CONTACTO' | 'CONTACTO_ACEITE';
 
 const draftKey = 'alguem-conhece-draft';
 const notificationPollMs = 45_000;
@@ -119,7 +119,7 @@ interface SignedImageUploadsResponse {
 const feedColors = ['lilac', 'blue', 'yellow', 'mint', 'peach', 'rose'];
 
 @Component({
-  imports: [FormsModule, RouterLink, CommunityLogo, AdSlot, ProfilePage],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, CommunityLogo, AdSlot, ProfilePage],
   selector: 'app-home',
   templateUrl: './app.html',
 })
@@ -151,6 +151,40 @@ export class App {
   );
   protected readonly openMenuId = signal<string | null>(null);
   protected readonly isMobileMenuOpen = signal(false);
+  private readonly contactStatus = signal<Record<string, string>>({});
+
+  protected hasAnswered(question: Question): boolean {
+    return this.answeredPostIds().includes(question.id) || question.answers.some((answer) => answer.author === 'Tu');
+  }
+
+  protected contactMessage(postId: string, answerId = ''): string {
+    return this.contactStatus()[`${postId}:${answerId}`] ?? '';
+  }
+
+  protected requestContact(postId: string, answerId = ''): void {
+    const key = `${postId}:${answerId}`;
+    const show = (text: string) => this.contactStatus.update((all) => ({ ...all, [key]: text }));
+    const body = { publicacaoId: Number(postId), comentarioId: answerId ? Number(answerId) : null };
+    this.http.post<void>('/api/contact-requests', body, { headers: this.authHeaders() }).subscribe({
+      next: () => show('Pedido enviado. Acompanha-o no teu perfil.'),
+      error: (error: HttpErrorResponse) => show(error.error?.erro ?? 'Não foi possível enviar o pedido.'),
+    });
+  }
+
+  private readonly slides = signal<Record<string, number>>({});
+
+  protected slideOf(id: string | number): number {
+    return this.slides()[id] ?? 0;
+  }
+
+  protected onSlideScroll(id: string | number, track: HTMLElement): void {
+    const index = Math.round(track.scrollLeft / (track.clientWidth || 1));
+    this.slides.update((slides) => ({ ...slides, [id]: index }));
+  }
+
+  protected goToSlide(track: HTMLElement, index: number): void {
+    track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' });
+  }
   protected readonly isSearchOpen = signal(false);
   protected readonly isNotifOpen = signal(false);
   protected readonly notifications = signal<AppNotification[]>([]);
@@ -174,11 +208,6 @@ export class App {
   protected readonly followedCount = computed(() => this.followedIds().length);
   /** Publicações diferentes em que o utilizador respondeu (a mesma regra da recompensa). */
   protected readonly contributions = computed(() => this.answeredPostIds().length);
-  protected readonly rewardProgress = computed(() => {
-    const total = this.contributions();
-    return total > 0 && total % 10 === 0 ? 10 : total % 10;
-  });
-  protected readonly rewardsUnlocked = computed(() => Math.floor(this.contributions() / 10));
   protected readonly visibleQuestions = computed(() => {
     const view = this.activeView();
     const term = this.searchTerm().trim().toLocaleLowerCase('pt');
@@ -308,6 +337,10 @@ export class App {
       this.http
         .put<void>(`/api/notifications/${notification.id}/read`, {}, { headers: this.authHeaders() })
         .subscribe({ error: () => undefined });
+    }
+    if (notification.type === 'PEDIDO_CONTACTO' || notification.type === 'CONTACTO_ACEITE') {
+      void this.router.navigate(['/perfil'], { queryParams: { tab: 'contactos', t: Date.now() } });
+      return;
     }
     if (!notification.postId) return;
     if (this.isCreateOpen() || this.isProfile) {

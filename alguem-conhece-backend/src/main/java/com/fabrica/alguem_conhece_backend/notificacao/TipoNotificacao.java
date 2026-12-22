@@ -6,5 +6,9 @@ public enum TipoNotificacao {
   /** (Só administradores) Um utilizador atingiu um múltiplo de 10 publicações respondidas. */
   MARCO_COMENTARIOS,
   /** A publicação do utilizador foi reprovada pelo admin. */
-  PUBLICACAO_REPROVADA
+  PUBLICACAO_REPROVADA,
+  /** Alguém pediu o número de telefone do utilizador. */
+  PEDIDO_CONTACTO,
+  /** O pedido de número feito pelo utilizador foi aceite. */
+  CONTACTO_ACEITE
 }

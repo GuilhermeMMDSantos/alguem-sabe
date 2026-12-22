@@ -9,7 +9,7 @@
   } @else {
     <nav aria-label="Secções do perfil">
       @for (item of tabs(); track item.id) {
-        <button type="button" [attr.data-tab]="item.id" [class.active]="tab() === item.id" [attr.aria-pressed]="tab() === item.id" (click)="tab.set(item.id)">{{ item.label }} ({{ item.count }})</button>
+        <button type="button" [attr.data-tab]="item.id" [class.active]="tab() === item.id" [attr.aria-pressed]="tab() === item.id" (click)="tab.set(item.id)">{{ item.label }}{{ item.count === null ? '' : ' (' + item.count + ')' }}</button>
       }
     </nav>
 
@@ -22,6 +22,7 @@
           </button>
         } @empty { <p>Ainda não fizeste comentários.</p> }
       }
+      @case ('contacts') { <app-contact-requests /> }
       @case ('receipts') {
         @for (receipt of receipts(); track receipt.id) {
           <figure class="item">

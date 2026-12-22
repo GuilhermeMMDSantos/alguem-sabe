@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { afterNextRender, Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { ContactRequests } from './contact-requests';
 import { forkJoin } from 'rxjs';
 
 interface Post {
@@ -28,11 +29,11 @@ interface Receipt {
   criadaEm: string;
 }
 
-type Tab = 'posts' | 'commented' | 'comments' | 'receipts';
+type Tab = 'posts' | 'commented' | 'comments' | 'receipts' | 'contacts';
 
 @Component({
   selector: 'app-profile-page',
-  imports: [DatePipe],
+  imports: [DatePipe, ContactRequests],
   templateUrl: './profile-page.html',
   styleUrl: './profile-page.css',
 })
@@ -51,14 +52,18 @@ export class ProfilePage {
     const ids = new Set(this.comments().map((comment) => comment.publicacaoId));
     return this.allPosts().filter((post) => ids.has(post.id));
   });
-  protected readonly tabs = computed<{ id: Tab; label: string; count: number }[]>(() => [
+  protected readonly tabs = computed<{ id: Tab; label: string; count: number | null }[]>(() => [
     { id: 'posts', label: 'Os meus posts', count: this.myPosts().length },
     { id: 'commented', label: 'Posts em que comentei', count: this.commentedPosts().length },
     { id: 'comments', label: 'Os meus comentários', count: this.comments().length },
     { id: 'receipts', label: 'Comprovativos', count: this.receipts().length },
+    { id: 'contacts', label: 'Pedidos de contacto', count: null },
   ]);
 
   constructor() {
+    inject(ActivatedRoute, { optional: true })?.queryParamMap.subscribe((params) => {
+      if (params.get('tab') === 'contactos') this.tab.set('contacts');
+    });
     afterNextRender(() => this.load());
   }
 

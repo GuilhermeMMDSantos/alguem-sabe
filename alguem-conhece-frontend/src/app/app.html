@@ -1,4 +1,4 @@
-<header class="topbar" [class.publishing]="isCreateOpen() || isProfile" [class.search-open]="isSearchOpen()">
+<header class="topbar" [class.publishing]="isCreateOpen() || isProfile" [class.composing]="isCreateOpen()" [class.search-open]="isSearchOpen()">
   <div class="topbar-inner">
     <button class="mobile-menu icon-button" aria-label="Abrir navegação" (click)="isMobileMenuOpen.set(!isMobileMenuOpen())">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
@@ -69,6 +69,7 @@
 @if (isProfile) {
   <app-profile-page />
 } @else if (isCreateOpen()) {
+  <div class="create-drawer"><ng-container [ngTemplateOutlet]="drawer" /></div>
   <main class="create-page">
     <section class="create-card" aria-labelledby="create-title">
       <div class="modal-heading"><div><span class="section-kicker">A COMUNIDADE PODE AJUDAR</span><h1 id="create-title">Publicar uma pergunta</h1></div></div>
@@ -113,32 +114,7 @@
   </main>
 } @else {
 <div class="page-shell">
-  @if (isMobileMenuOpen()) {
-    <button class="mobile-scrim" aria-label="Fechar navegação" (click)="isMobileMenuOpen.set(false)"></button>
-  }
-
-  <aside class="left-sidebar" [class.mobile-open]="isMobileMenuOpen()">
-    <div class="sidebar-content">
-      <button class="drawer-close icon-button" type="button" aria-label="Fechar navegação" (click)="isMobileMenuOpen.set(false)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-      </button>
-      <div class="sidebar-section">
-        <p class="sidebar-label">MENU</p>
-        <button class="nav-link" [class.active]="activeView() === 'Explorar'" (click)="setView('Explorar')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 10 8-6 8 6v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
-          Explorar
-        </button>
-        @if (isAuthenticated()) {
-          <button class="nav-link" [class.active]="activeView() === 'A acompanhar'" (click)="setView('A acompanhar')">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
-            A acompanhar
-            @if (followedCount() > 0) { <span class="nav-count">{{ followedCount() }}</span> }
-          </button>
-        }
-      </div>
-
-    </div>
-  </aside>
+  <ng-container [ngTemplateOutlet]="drawer" />
 
   <main class="main-content">
     <section class="welcome-banner">
@@ -146,6 +122,7 @@
         <div class="eyebrow"><span class="live-dot"></span> Recomendações de produtos e serviços</div>
         <h1>Existe sempre alguém que conhece<span class="question-mark">.</span></h1>
         <p>Pergunta à comunidade onde encontrar produtos e serviços de confiança.</p>
+        <p class="reward-note">Recebe 500 Kz por cada 10 publicações em que respondes.</p>
       </div>
       <div class="welcome-art" aria-hidden="true">
         <span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span>
@@ -194,6 +171,9 @@
                 </button>
                 @if (openMenuId() === question.id) {
                   <div class="post-menu-panel">
+                    @if (isAuthenticated() && !isOwnPost(question.id)) {
+                      <button type="button" class="follow-action" (click)="openMenuId.set(null); requestContact(question.id)">Pedir número ao autor</button>
+                    }
                     <button type="button" class="follow-action" [class.following]="isFollowing(question.id)" [attr.aria-pressed]="isFollowing(question.id)" (click)="openMenuId.set(null); toggleFollow(question)">
                       <span>{{ isFollowing(question.id) ? 'A acompanhar' : 'Acompanhar' }}</span>
                       @if (isFollowing(question.id)) { <span aria-hidden="true">✓</span> }
@@ -203,6 +183,7 @@
               </div>
             }
           </header>
+          @if (contactMessage(question.id)) { <p class="contact-status" role="status">{{ contactMessage(question.id) }}</p> }
           @if (question.hasOwnTitle) {
             <button class="question-title" (click)="toggleQuestion(question.id)">{{ question.title }}</button>
             <p class="question-body">{{ question.body }}</p>
@@ -210,11 +191,18 @@
             <button class="question-title question-description" (click)="toggleQuestion(question.id)">{{ question.body }}</button>
           }
           @if (question.images.length > 0) {
-            <div class="question-images" [class.single]="question.images.length === 1" [attr.aria-label]="'Imagens anexadas à publicação: ' + question.title">
+            <div [class.carousel]="question.images.length > 1">
+            <div class="question-images" #track (scroll)="onSlideScroll(question.id, track)" [class.single]="question.images.length === 1" [attr.aria-label]="'Imagens anexadas à publicação: ' + question.title">
               @for (image of question.images; track image) {
                 <a class="question-image-link" [href]="image" target="_blank" rel="noopener noreferrer">
                   <img [src]="image" [alt]="'Imagem anexada: ' + question.title" loading="lazy">
                 </a>
+              }
+            </div>
+              @if (question.images.length > 1) {
+                <button type="button" class="slide-button prev" aria-label="Imagem anterior" [disabled]="slideOf(question.id) === 0" (click)="goToSlide(track, slideOf(question.id) - 1)">‹</button>
+                <button type="button" class="slide-button next" aria-label="Imagem seguinte" [disabled]="slideOf(question.id) >= question.images.length - 1" (click)="goToSlide(track, slideOf(question.id) + 1)">›</button>
+                <span class="slide-count" aria-live="polite">{{ slideOf(question.id) + 1 }} / {{ question.images.length }}</span>
               }
             </div>
           }
@@ -247,6 +235,8 @@
                   <p class="limit-note">Esta publicação é tua. Só os outros utilizadores podem responder.</p>
                 } @else if (question.answerCount >= 5) {
                   <p class="limit-note">Esta publicação atingiu o limite de 5 respostas.</p>
+                } @else if (hasAnswered(question)) {
+                  <p class="limit-note">Já respondeste a esta publicação.</p>
                 } @else {
                   <div class="answer-composer">
                     <textarea rows="1" [value]="answerText(question.id)" (input)="setAnswerText(question.id, $any($event.target).value)" placeholder="Juntar-se à conversa" [attr.aria-label]="'Responder a ' + question.title"></textarea>
@@ -263,6 +253,10 @@
                           @if (!answer.approved) { <span class="pending-label">A aguardar aprovação</span> }
                         </div>
                         <p>{{ answer.body }}</p>
+                        @if (answer.approved && answer.author !== 'Tu') {
+                          <button type="button" class="contact-button" (click)="requestContact(question.id, answer.id)">Pedir número</button>
+                          <span class="contact-status" role="status">{{ contactMessage(question.id, answer.id) }}</span>
+                        }
                       </div>
                     </div>
                   }
@@ -297,18 +291,6 @@
   </main>
 
   <aside class="right-sidebar">
-    <section class="reward-card">
-      <div class="reward-topline"><span class="reward-icon">✳</span><span>RECOMPENSAS</span></div>
-      <h3>A tua ajuda<br>faz a diferença.</h3>
-      <p>Recebe 500 Kz por cada 10 publicações em que respondes.</p>
-      @if (isAuthenticated()) {
-      <div class="reward-progress-label"><span>O teu progresso</span><strong>{{ rewardProgress() }}/10</strong></div>
-      <div class="progress-track"><span [style.width.%]="rewardProgress() * 10"></span></div>
-      <div class="reward-foot"><span>{{ contributions() }} publicações respondidas</span><span>{{ rewardsUnlocked() }} recompensas</span></div>
-      }
-      @if (isAuthenticated()) { <a class="reward-link" routerLink="/perfil">Ver os meus comprovativos</a> }
-    </section>
-
     <app-ad-slot [image]="ads.images().direita" [link]="ads.images().direitaLigacao" (viewed)="ads.count('direita', 'view')" (clicked)="ads.count('direita', 'click')" (contact)="showAdContact()" />
 
     <div class="right-links"><a href="#ajuda">Ajuda</a><a href="#termos">Termos</a><a href="#contacto">Contacto</a><span>Feito com cuidado em Angola <b>♥</b></span></div>
@@ -321,3 +303,50 @@
 @if (toastMessage()) {
   <div class="toast-message" role="status"><span>✓</span>{{ toastMessage() }}</div>
 }
+
+<ng-template #drawer>
+  @if (isMobileMenuOpen()) {
+    <button class="mobile-scrim" aria-label="Fechar navegação" (click)="isMobileMenuOpen.set(false)"></button>
+  }
+
+  <aside class="left-sidebar" [class.mobile-open]="isMobileMenuOpen()">
+    <div class="sidebar-content">
+      <button class="drawer-close icon-button" type="button" aria-label="Fechar navegação" (click)="isMobileMenuOpen.set(false)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+      <div class="sidebar-section">
+        <p class="sidebar-label">MENU</p>
+        <button class="nav-link" [class.active]="activeView() === 'Explorar'" (click)="setView('Explorar'); isCreateOpen() && closeCreate()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 10 8-6 8 6v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
+          Explorar
+        </button>
+        @if (isAuthenticated() && !isCreateOpen()) {
+          <button class="nav-link" [class.active]="activeView() === 'A acompanhar'" (click)="setView('A acompanhar')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+            A acompanhar
+            @if (followedCount() > 0) { <span class="nav-count">{{ followedCount() }}</span> }
+          </button>
+        }
+      </div>
+
+      @if (isAuthenticated()) {
+        <a class="nav-link drawer-account" routerLink="/perfil" (click)="isMobileMenuOpen.set(false)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+          O meu perfil
+        </a>
+        <button class="nav-link drawer-account" type="button" (click)="isMobileMenuOpen.set(false); logout()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M9 12h11M16 8l4 4-4 4" /></svg>
+          Sair
+        </button>
+      }
+
+      @if (!isAuthenticated()) {
+        <a class="nav-link drawer-login" routerLink="/login" (click)="isMobileMenuOpen.set(false)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></svg>
+          Entrar
+        </a>
+      }
+
+    </div>
+  </aside>
+</ng-template>

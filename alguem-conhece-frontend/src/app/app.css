@@ -200,14 +200,7 @@ button { color: inherit; }
 .feed-end { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 12px 0 30px; color: #97969c; font-size: 8px; }.feed-end span:first-child, .feed-end span:last-child { height: 1px; width: 30px; background: #26262b; }
 
 .right-sidebar { min-width: 0; padding-top: 26px; }
-.reward-card { padding: 17px 17px 15px; border: 1px solid #2c2c32; border-radius: 7px; background: linear-gradient(155deg, #1d1d21 0%, #1d1d21 100%); }
-.reward-topline { display: flex; align-items: center; gap: 7px; color: #97969c; font-size: 8px; font-weight: 700; letter-spacing: 1.1px; }
-.reward-icon { color: #97969c; font-size: 15px; }
-.reward-card h3 { margin: 14px 0 8px; color: #f4f3ef; font: 400 21px/1.2 "Manrope", system-ui, sans-serif; }.reward-card h3 em { color: #c9c8c4; font-style: normal; }
-.reward-card > p { margin: 0; color: #97969c; font-size: 10px; line-height: 1.65; }
-.reward-progress-label { display: flex; justify-content: space-between; margin-top: 18px; color: #97969c; font-size: 8px; }.reward-progress-label strong { color: #f4f3ef; font-size: 9px; }
 .progress-track { height: 5px; margin: 7px 0; border-radius: 5px; background: #26262b; }.progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--gold); transition: width .3s ease; }
-.reward-foot { display: flex; justify-content: space-between; color: #97969c; font-size: 8px; }
 .proof-upload { display: grid; gap: 6px; padding-top: 12px; margin-top: 12px; border-top: 1px solid #2c2c32; }
 .proof-upload > strong { color: #f4f3ef; font-size: 10px; }
 .proof-upload > span, .proof-upload > small { color: #97969c; font-size: 8px; line-height: 1.5; }
@@ -518,12 +511,6 @@ body { overflow-x: clip; }
 
   /* painel direito por baixo do feed */
   .right-sidebar { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .reward-card { padding: 20px 18px; border-radius: 16px; }
-  .reward-topline { font-size: 11px; }
-  .reward-card h3 { font-size: 22px; }
-  .reward-card > p { font-size: 14px; }
-  .reward-progress-label, .reward-foot { font-size: 12px; }
-  .reward-progress-label strong { font-size: 13px; }
   .proof-upload > strong { font-size: 13px; }
   .proof-upload > span, .proof-upload > small { font-size: 12px; }
   .proof-upload-button { min-height: 42px; font-size: 14px; }
@@ -596,7 +583,6 @@ body { overflow-x: clip; }
 .button-small { min-height: 36px; font-size: 14px; }
 
 .profile-link { display: inline-flex; flex-shrink: 0; }
-.reward-link { display: inline-block; margin-top: 12px; color: var(--gold); font-size: 13px; }
 @media (max-width: 520px) {
   .topbar:has(.logout-button) .brand-text { display: none; }
 }
@@ -659,3 +645,34 @@ body { overflow-x: clip; }
 /* Barra direita mais larga */
 @media (min-width: 981px) { .page-shell { grid-template-columns: 174px minmax(0, 1fr) 290px; } }
 @media (min-width: 1151px) { .page-shell { grid-template-columns: 200px minmax(0, 1fr) 340px; } }
+
+.reward-note { color: var(--gold) !important; font-weight: 650; }
+.drawer-login { display: none; text-decoration: none; }
+@media (max-width: 680px) {
+  .drawer-login { display: flex; }
+  .topbar:not(.publishing) a.auth-nav { display: none; }
+}
+.carousel { position: relative; }
+.question-card .carousel .question-images { display: flex; flex-wrap: nowrap; gap: 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.question-card .carousel .question-images::-webkit-scrollbar { display: none; }
+.question-card .carousel .question-images > a.question-image-link.question-image-link { flex: 0 0 100%; width: 100%; height: auto; aspect-ratio: 4 / 3; scroll-snap-align: start; scroll-snap-stop: always; }
+.slide-button { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; border-radius: 50%; background: #000000b3; color: #fff; font-size: 24px; cursor: pointer; }
+.slide-button.prev { left: 8px; }
+.slide-button.next { right: 8px; }
+.slide-button:disabled { display: none; }
+.slide-count { position: absolute; top: 8px; right: 8px; padding: 3px 9px; border-radius: 999px; background: #000000b3; color: #fff; font-size: 12px; }
+.drawer-account { display: none; text-decoration: none; }
+@media (max-width: 680px) {
+  .drawer-account { display: flex; }
+  .topbar:is(.composing, :not(.publishing)) :is(.profile-link, .logout-button) { display: none; }
+}
+@media (min-width: 361px) and (max-width: 520px) {
+  .topbar:is(.composing, :not(.publishing)):has(.logout-button) .brand-text { display: inline; }
+}
+.create-drawer { display: none; }
+@media (max-width: 680px) {
+  .create-drawer { display: contents; }
+  .topbar.publishing.composing .mobile-menu { display: inline-flex; }
+}
+.contact-button { padding: 4px 0; border: 0; background: transparent; color: var(--gold); font-size: 13px; cursor: pointer; }
+.contact-status { display: inline-block; margin-left: 8px; color: #97969c; font-size: 12px; }

@@ -1,22 +1,24 @@
 # Alguém Conhece
 
-Comunidade ao estilo do Reddit para perguntar **quem conhece determinado produto ou serviço** em Angola.
-Qualquer pessoa pode ler as perguntas; quem tem conta publica perguntas, responde e acompanha publicações e recebe notificações.
+Plataforma comunidade para perguntar **quem conhece determinado produto ou serviço** em Angola.
+
 
 ## Funcionalidades
 
 - **Feed** de perguntas por ordem cronológica, com pesquisa e filtro de perguntas com menos de 5 respostas.
-- **Publicar perguntas** com uma descrição, localização opcional e até 3 imagens (JPG, PNG ou WEBP, 1 MB no total).
-- **Respostas** limitadas a **5 por publicação**; qualquer utilizador com sessão pode responder.
+- **Publicar perguntas** com uma descrição, localização opcional e até 3 imagens (JPG, PNG ou WEBP, 1 MB no total). Várias imagens aparecem em carrossel.
+- **Respostas** limitadas a **5 por publicação**; qualquer utilizador com sessão pode responder, **uma só vez em cada publicação**.
 - **Contas** com número de telefone angolano (9 algarismos, começa por 9) e palavra-passe; sessão por JWT.
+- **Pedir número**: a partir de uma publicação ou resposta, um utilizador pode pedir o número de telefone de outro. O número só é revelado a quem pediu depois de o outro aceitar. Os pedidos ficam no perfil, com ligação à publicação que os originou.
+- **Aprovação**: publicações e respostas são aprovadas pelo admin.
 - **Acompanhar**: quem acompanha uma pergunta é avisado de novas respostas. Quem responde passa a acompanhar automaticamente e o autor recebe sempre os avisos das suas perguntas.
 - **Notificações** (sino na barra superior): contador de não lidas, marcar uma ou todas como lidas e abrir a pergunta a partir do aviso.
 - **Moderação (admin)**: remover publicações e respostas e ver denúncias.
 - **Recompensa**: quem contribui com respostas em **10 publicações** recebe **500 Kz**. O pagamento é feito fora da plataforma e o administrador regista o comprovativo. Sempre que um utilizador atinge um múltiplo de 10 publicações respondidas (10, 20, 30...), **todos os administradores recebem uma notificação** com o número de telefone dele. Responder várias vezes na mesma publicação conta uma só vez.
 - **Publicidade**: um espaço na barra lateral direita. O admin adiciona ou remove a imagem em `/admin`.
-- **Perfil** (`/perfil`): os meus posts, posts em que comentei, os meus comentários e os comprovativos recebidos.
+- **Perfil** (`/perfil`): os meus posts, posts em que comentei, os meus comentários os comprovativos recebidos e os pedidos de contacto.
 - Não é possível responder à própria publicação.
-- **Responsivo**: desenhado para desktop, tablet e telemóvel (até 320 px).
+- **Responsivo**: desenhado para desktop, tablet e telemóvel (até 320 px). Em ecrãs até 680 px, Entrar, Perfil e Sair ficam no menu hambúrguer (a página de perfil mantém os botões no topo).
 
 ## Tecnologias
 
@@ -37,10 +39,11 @@ alguem-conhece/
 │       ├── jwt/               geração e validação de tokens
 │       ├── publicacao/        publicações, respostas, denúncias e seguimentos
 │       ├── notificacao/       notificações aos utilizadores e aos admins
+│       ├── contacto/          pedidos de número de telefone
 │       ├── storage/           URLs assinadas para upload de imagens
 │       └── config/            segurança e tratamento de erros
 ├── alguem-conhece-frontend/   aplicação Angular
-├── docker-compose.yml         sobe o backend em contentor
+├── docker-compose.yml         sobe o backend em container
 ├── .env.example               exemplo das variáveis de ambiente
 └── NOTA.md                    requisitos originais do produto
 ```
@@ -49,8 +52,8 @@ alguem-conhece/
 
 - Node.js 22.22 ou superior (ou 24.15+) e npm
 - JDK 21 (o `mvnw` já vem no repositório)
-- Uma base de dados PostgreSQL (por exemplo, um projeto Supabase)
-- Opcional: Docker, para correr o backend em contentor
+- Um banco de dados PostgreSQL (por exemplo, um projeto Supabase)
+- Opcional: Docker, para correr o backend em container
 
 ## Configuração
 
@@ -68,7 +71,7 @@ Copia `.env.example` para `.env` na raiz e preenche os valores. **Nunca** faças
 | `STORAGE_SUPABASE_KEY_SECRET` | Chave secreta do Supabase (só no backend) |
 | `STORAGE_SUPABASE_KEY_PUBLISH` | Chave pública (publishable) do Supabase |
 
-O Hibernate cria automaticamente as tabelas, incluindo `seguimentos_publicacao` e `notificacoes`, quando `SPRING_JPA_HIBERNATE_DDL_AUTO=update`.
+O Hibernate cria automaticamente as tabelas, quando `SPRING_JPA_HIBERNATE_DDL_AUTO=update`.
 
 ## Executar em desenvolvimento
 
@@ -145,6 +148,10 @@ Todos os pedidos autenticados levam o cabeçalho `Authorization: Bearer <token>`
 | `GET /api/posts/reports` | admin | Listar denúncias |
 | `DELETE /api/posts/{id}` | admin | Remover publicação |
 | `DELETE /api/posts/{id}/comments/{commentId}` | admin | Remover resposta |
+| `POST /api/contact-requests` | sessão | Pedir o número (`publicacaoId` e, opcionalmente, `comentarioId`) |
+| `GET /api/contact-requests` | sessão | Pedidos feitos e recebidos |
+| `PUT /api/contact-requests/{id}/accept` | destinatário | Aceitar e partilhar o número |
+| `PUT /api/contact-requests/{id}/reject` | destinatário | Recusar |
 | `GET /api/notifications` | sessão | Últimas 50 notificações |
 | `PUT /api/notifications/{id}/read` | sessão | Marcar uma como lida |
 | `PUT /api/notifications/read-all` | sessão | Marcar todas como lidas |
@@ -156,6 +163,9 @@ Todos os pedidos autenticados levam o cabeçalho `Authorization: Bearer <token>`
 |---|---|---|
 | `NOVO_COMENTARIO` | autor da publicação e quem a acompanha (menos quem respondeu) | alguém responde |
 | `MARCO_COMENTARIOS` | todos os administradores | um utilizador atinge 10, 20, 30... publicações respondidas |
+| `PUBLICACAO_REPROVADA` | autor da publicação | o admin reprova a publicação |
+| `PEDIDO_CONTACTO` | a quem se pede o número | alguém pede o número |
+| `CONTACTO_ACEITE` | quem pediu o número | o pedido é aceite |
 
 As notificações são atualizadas pelo frontend a cada 45 segundos.
 
@@ -165,34 +175,45 @@ As notificações são atualizadas pelo frontend a cada 45 segundos.
 - O limite de respostas por publicação está definido no backend (`MAX_COMMENTS_PER_POST`) e é mostrado no frontend.
 - Em produção, usa migrações versionadas e `SPRING_JPA_HIBERNATE_DDL_AUTO=validate`.
 
-## Actualizar a base de dados em produção (`validate`)
 
-```sql
-ALTER TABLE anuncios ADD COLUMN ligacao varchar(512);
-ALTER TABLE anuncios ADD COLUMN visualizacoes bigint NOT NULL DEFAULT 0;
-ALTER TABLE anuncios ADD COLUMN cliques bigint NOT NULL DEFAULT 0;
-```
+## Segurança
 
-## Publicações com aprovação
+### O que já existe
 
-Numa base de dados PostgreSQL já existente (desenvolvimento ou produção), corre uma vez, para aceitar o novo tipo de notificação:
+- Palavras-passe guardadas com BCrypt.
+- Sessão sem estado com JWT assinado e com prazo de validade.
+- Rotas de administração restritas ao papel `ADMIN`.
+- O número de telefone só é partilhado entre membros após consentimento. Os administradores têm acesso aos números.
+- Nomes de utilizador não podem conter o número de telefone.
 
-```sql
-ALTER TABLE notificacoes DROP CONSTRAINT IF EXISTS notificacoes_tipo_check;
-```
+### O que ainda NÃO está implementado
 
-Em produção (`validate`), acrescenta também a coluna:
+**Prioridade alta (antes de abrir ao público)**
 
-```sql
-ALTER TABLE publicacoes ADD COLUMN aprovada boolean NOT NULL DEFAULT true;
-```
+- [ ] **Palavra-passe forte**: o servidor só exige que não esteja vazia. Exigir pelo menos 8 caracteres e recusar palavras-passe comuns ou iguais ao número.
+- [ ] **Confirmação do número de telefone**: é possível registar o número de outra pessoa. Enviar um código por SMS com prazo e limite de tentativas.
+- [ ] **Limite de tentativas** no login, registo e pedidos de número, contra força bruta e abuso.
+- [ ] **Recuperação e alteração da palavra-passe**.
+- [ ] **Não revelar contas existentes**: o registo responde que o número já está cadastrado.
+- [ ] **Fraude nas recompensas**: nada impede uma pessoa de criar várias contas. Exigir número confirmado antes de pagar.
 
-## Nomes de utilizador
 
-Em produção (`validate`), antes de arrancar a nova versão:
+**Prioridade média**
 
-```sql
-ALTER TABLE users ADD COLUMN nome_utilizador varchar(20) UNIQUE;
-```
+- [ ] **Terminar sessão no servidor**: sair apenas apaga o token no browser; o token continua válido até expirar.
+- [ ] **Protecção do token**: está em `sessionStorage`, acessível a scripts. Avaliar um cookie `HttpOnly` (implica activar protecção CSRF).
+- [ ] **Segundo factor para administradores**.
+- [ ] **Bloquear e denunciar utilizadores** que abusem dos pedidos de número.
 
-As contas antigas recebem um nome `membroNNNN` no arranque.
+
+**A confirmar no alojamento (não verificável pelo código)**
+
+- [ ] HTTPS obrigatório e cabeçalhos de segurança (por exemplo, Content-Security-Policy).
+- [ ] Limites de tipo e tamanho no próprio bucket do Supabase.
+- [ ] Cópias de segurança da base de dados, com teste de reposição.
+- [ ] Análise de vulnerabilidades nas dependências.
+
+**Privacidade**
+
+- [ ] Política de privacidade, termos de utilização e eliminação de conta.
+- [ ] Verificar as obrigações da Lei n.º 22/11 (Protecção de Dados Pessoais de Angola) com um jurista.

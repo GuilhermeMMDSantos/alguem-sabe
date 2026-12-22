@@ -228,6 +228,9 @@ public class PublicacaoService {
     if (publicacao.getAutor() != null && publicacao.getAutor().getId().equals(user.getId())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Não podes responder à tua própria publicação.");
     }
+    if (comentarioRepository.existsByPublicacao_IdAndAutor_Id(publicacaoId, user.getId())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Só podes responder uma vez a cada publicação.");
+    }
     Comentario comment = new Comentario();
     comment.setTexto(request.texto().trim());
     comment.setAprovado(false);

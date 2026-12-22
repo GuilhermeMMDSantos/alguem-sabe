@@ -128,8 +128,7 @@ describe('App', () => {
     expect(compiled.querySelectorAll('.answer-row')).toHaveLength(0);
     expect(compiled.querySelectorAll('.answers-panel')).toHaveLength(0);
     expect(compiled.querySelector('.admin-toggle')).toBeNull();
-    expect(compiled.querySelector('.reward-card')).not.toBeNull();
-    expect(compiled.querySelector('.reward-progress-label')).toBeNull();
+    expect(compiled.querySelector('.reward-note')).not.toBeNull();
     expect(compiled.querySelector('.progress-track')).toBeNull();
     expect(compiled.querySelector('a.action-link[href="/login"]')?.textContent)
       .toContain('Entrar para ver respostas');
@@ -150,8 +149,7 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(compiled.querySelector('.logout-button')?.textContent).toContain('Sair');
-    expect(compiled.querySelector('.reward-card')).not.toBeNull();
-    expect(compiled.querySelector('.reward-progress-label')).not.toBeNull();
+    expect(compiled.querySelector('.reward-note')).not.toBeNull();
     (compiled.querySelector('.question-title') as HTMLButtonElement).click();
     fixture.detectChanges();
     httpTesting.expectOne('/api/posts/1/comments').flush([
@@ -174,8 +172,7 @@ describe('App', () => {
     expect(window.sessionStorage.getItem('alguem-conhece-token')).toBeNull();
     expect(window.sessionStorage.getItem('alguem-conhece-role')).toBeNull();
     expect(compiled.querySelector('.logout-button')).toBeNull();
-    expect(compiled.querySelector('.reward-card')).not.toBeNull();
-    expect(compiled.querySelector('.reward-progress-label')).toBeNull();
+    expect(compiled.querySelector('.reward-note')).not.toBeNull();
     expect(compiled.querySelector('a.auth-nav[href="/login"]')?.textContent).toContain('Entrar');
     expect(compiled.querySelector('a.auth-signup')).toBeNull();
     expect(compiled.textContent).not.toContain('Comentário privado pendente');
