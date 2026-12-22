@@ -1,0 +1,43 @@
+<main class="profile">
+  <h1>O meu perfil</h1>
+
+  @if (loading()) {
+    <p>A carregar o teu perfil...</p>
+  } @else if (failed()) {
+    <p role="alert">Não foi possível carregar o perfil.</p>
+    <button type="button" class="retry" (click)="load()">Tentar novamente</button>
+  } @else {
+    <nav aria-label="Secções do perfil">
+      @for (item of tabs(); track item.id) {
+        <button type="button" [attr.data-tab]="item.id" [class.active]="tab() === item.id" [attr.aria-pressed]="tab() === item.id" (click)="tab.set(item.id)">{{ item.label }} ({{ item.count }})</button>
+      }
+    </nav>
+
+    @switch (tab()) {
+      @case ('comments') {
+        @for (comment of comments(); track comment.id) {
+          <button type="button" class="item" (click)="open(comment.publicacaoId)">
+            <span class="text">{{ comment.texto }}</span>
+            <span class="meta">Em «{{ comment.tituloPublicacao }}», {{ comment.criadaEm | date: 'dd/MM/yyyy' }}{{ comment.aprovado ? '' : ', a aguardar aprovação' }}</span>
+          </button>
+        } @empty { <p>Ainda não fizeste comentários.</p> }
+      }
+      @case ('receipts') {
+        @for (receipt of receipts(); track receipt.id) {
+          <figure class="item">
+            <img [src]="receipt.imagem" [alt]="'Comprovativo da recompensa ' + receipt.marco">
+            <figcaption class="meta">Recompensa n.º {{ receipt.marco }}, registada em {{ receipt.criadaEm | date: 'dd/MM/yyyy' }}</figcaption>
+          </figure>
+        } @empty { <p>Ainda não recebeste comprovativos. Aparecem aqui quando um pagamento for registado.</p> }
+      }
+      @default {
+        @for (post of tab() === 'posts' ? myPosts() : commentedPosts(); track post.id) {
+          <button type="button" class="item" (click)="open(post.id)">
+            <span class="text">{{ post.detalhes }}</span>
+            <span class="meta">{{ post.criadaEm | date: 'dd/MM/yyyy' }}, {{ post.totalComentarios }} respostas{{ post.aprovada === false ? ', a aguardar aprovação' : '' }}</span>
+          </button>
+        } @empty { <p>{{ tab() === 'posts' ? 'Ainda não publicaste perguntas.' : 'Ainda não comentaste nenhum post.' }}</p> }
+      }
+    }
+  }
+</main>

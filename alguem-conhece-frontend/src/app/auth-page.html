@@ -1,7 +1,7 @@
 <main class="auth-page">
   <a class="auth-brand" routerLink="/" aria-label="Alguém Conhece - página inicial">
-    <span class="brand-mark"><span></span><span></span><span></span></span>
-    <span>alguém<span class="brand-light">conhece</span></span>
+    <app-community-logo class="brand-mark" />
+    <span class="brand-text">alguém<span class="brand-light">conhece</span></span>
   </a>
 
   <section class="auth-layout">
@@ -29,6 +29,15 @@
       }
 
       <form (ngSubmit)="submit()">
+        @if (isSignup()) {
+          <label class="auth-label" for="username">Nome de utilizador</label>
+          <div class="phone-field">
+            <span class="phone-prefix">@</span>
+            <input id="username" name="username" type="text" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" [(ngModel)]="username">
+          </div>
+          <small>É o nome que os outros veem. O teu número não aparece.</small>
+        }
+
         <label class="auth-label" for="phone">Número de telefone</label>
         <div class="phone-field">
           <span class="phone-prefix">+244</span>
@@ -74,7 +83,6 @@
 
         <button class="submit-button" type="submit" [disabled]="isSubmitting">
           {{ isSubmitting ? 'A processar...' : (isSignup() ? 'Criar conta' : 'Entrar') }}
-          @if (!isSubmitting) { <span aria-hidden="true">→</span> }
         </button>
       </form>
 
@@ -82,7 +90,7 @@
         {{ isSignup() ? 'Já tens uma conta?' : 'Ainda não tens conta?' }}
         <a [routerLink]="isSignup() ? '/login' : '/cadastro'">{{ isSignup() ? 'Inicia sessão' : 'Cria uma conta' }}</a>
       </div>
-      <a class="back-home" routerLink="/">← Voltar à página inicial</a>
+      <a class="back-home" routerLink="/">Voltar à página inicial</a>
     </section>
   </section>
 

@@ -1,0 +1,15 @@
+:host { display: block; }
+.profile { max-width: 720px; margin: 0 auto; padding: 28px 16px 48px; font-size: 16px; }
+h1 { margin: 0 0 18px; font-size: 30px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+nav button, .retry { min-height: 42px; padding: 0 16px; border: 1px solid #4a4a54; border-radius: 999px; background: transparent; color: #c9c8c4; font: inherit; font-size: 14px; cursor: pointer; }
+nav button.active { border-color: #e8b62c; background: #e8b62c; color: #0e0e10; font-weight: 700; }
+.item { display: grid; gap: 8px; width: 100%; margin: 0 0 12px; padding: 16px 18px; border: 1px solid #2c2c32; border-radius: 14px; background: #17171a; color: inherit; font: inherit; text-align: left; }
+button.item { cursor: pointer; }
+button.item:hover { border-color: #e8b62c; }
+.text { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; font-size: 17px; }
+.meta { color: #97969c; font-size: 14px; }
+img { max-width: 100%; max-height: 480px; justify-self: start; border-radius: 8px; }
+/* Mesma lista contínua do feed */
+.item { margin: 0; padding: 16px 12px; border: 0; border-bottom: 1px solid #2c2c32; border-radius: 0; background: transparent; }
+button.item:hover { border-color: #2c2c32; background: #141417; }

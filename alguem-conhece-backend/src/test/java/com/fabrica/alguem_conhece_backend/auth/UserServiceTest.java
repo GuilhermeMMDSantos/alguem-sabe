@@ -31,7 +31,7 @@ class UserServiceTest {
 
     @Test
     void deveCadastrarUsuarioComDadosCorretos() {
-        CadastroUserRequest request = new CadastroUserRequest("912345678", "senha123");
+        CadastroUserRequest request = new CadastroUserRequest("912345678", "senha123", null);
         User usuarioSalvo = new User();
         usuarioSalvo.setId(1L);
         usuarioSalvo.setNumeroTelefone(request.numeroTelefone());
@@ -56,7 +56,7 @@ class UserServiceTest {
     @Test
     void deveLancarExcecaoQuandoTelefoneJaEstaCadastrado() {
         String numeroTelefone = "912345678";
-        CadastroUserRequest request = new CadastroUserRequest(numeroTelefone, "senha123");
+        CadastroUserRequest request = new CadastroUserRequest(numeroTelefone, "senha123", null);
 
         when(userRepository.existsByNumeroTelefone(numeroTelefone)).thenReturn(true);
 
@@ -67,6 +67,17 @@ class UserServiceTest {
 
         assertEquals(numeroTelefone + " já está cadastrado", exception.getMessage());
         verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void recusaNomeComNumeroDeTelefoneOuReservado() {
+        for (String nome : new String[] {"ana_912345678", "Ad_min", "ab"}) {
+            assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> userService.cadastrarUser(new CadastroUserRequest("912345678", "senha123", nome))
+            );
+        }
         verify(userRepository, never()).save(any(User.class));
     }
 }

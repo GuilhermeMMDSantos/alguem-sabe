@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,8 +32,35 @@ public class PublicacaoController {
   }
 
   @GetMapping
-  public List<PublicacaoResponse> listarPublicacoes() {
-    return publicacaoService.listarPublicacoes();
+  public List<PublicacaoResponse> listarPublicacoes(
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    return publicacaoService.listarPublicacoes(userDetails);
+  }
+
+  @GetMapping("/pending")
+  public List<PublicacaoResponse> listarPublicacoesPendentes(
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    return publicacaoService.listarPublicacoesPendentes(userDetails);
+  }
+
+  @PutMapping("/{publicacaoId}/approve")
+  public ResponseEntity<Void> aprovarPublicacao(
+      @PathVariable Long publicacaoId,
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    publicacaoService.aprovarPublicacao(publicacaoId, userDetails);
+    return ResponseEntity.noContent().build();
+  }
+
+  @PutMapping("/{publicacaoId}/reject")
+  public ResponseEntity<Void> reprovarPublicacao(
+      @PathVariable Long publicacaoId,
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    publicacaoService.reprovarPublicacao(publicacaoId, userDetails);
+    return ResponseEntity.noContent().build();
   }
 
   @GetMapping("/mine")
@@ -47,6 +75,48 @@ public class PublicacaoController {
       @AuthenticationPrincipal UserDetails userDetails
   ) {
     return publicacaoService.listarMeusComentarios(userDetails);
+  }
+
+  @GetMapping("/following")
+  public List<Long> listarPublicacoesAcompanhadas(
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    return publicacaoService.listarPublicacoesAcompanhadas(userDetails);
+  }
+
+  @GetMapping("/comments/pending")
+  public List<ComentarioDoUtilizadorResponse> listarPendentes(
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    return publicacaoService.listarPendentes(userDetails);
+  }
+
+  @PutMapping("/{publicacaoId}/comments/{comentarioId}/approve")
+  public ResponseEntity<Void> aprovarComentario(
+      @PathVariable Long publicacaoId,
+      @PathVariable Long comentarioId,
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    publicacaoService.aprovarComentario(publicacaoId, comentarioId, userDetails);
+    return ResponseEntity.noContent().build();
+  }
+
+  @PutMapping("/{publicacaoId}/follow")
+  public ResponseEntity<Void> acompanharPublicacao(
+      @PathVariable Long publicacaoId,
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    publicacaoService.acompanharPublicacao(publicacaoId, userDetails);
+    return ResponseEntity.noContent().build();
+  }
+
+  @DeleteMapping("/{publicacaoId}/follow")
+  public ResponseEntity<Void> deixarDeAcompanharPublicacao(
+      @PathVariable Long publicacaoId,
+      @AuthenticationPrincipal UserDetails userDetails
+  ) {
+    publicacaoService.deixarDeAcompanharPublicacao(publicacaoId, userDetails);
+    return ResponseEntity.noContent().build();
   }
 
   @GetMapping("/reports")

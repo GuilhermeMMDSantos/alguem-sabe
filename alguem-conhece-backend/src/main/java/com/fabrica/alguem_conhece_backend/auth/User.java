@@ -33,6 +33,10 @@ public class User{
     @Column(nullable = false, unique = true)
     private String numeroTelefone;
     
+    /** Nome público. Fica nulo apenas nas contas antigas, até o arranque lhes atribuir um. */
+    @Column(unique = true, length = 20)
+    private String nomeUtilizador;
+
     @Column(nullable = false)
     private String senha;
 

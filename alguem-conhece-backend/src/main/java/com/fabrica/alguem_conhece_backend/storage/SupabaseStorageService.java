@@ -68,6 +68,19 @@ public class SupabaseStorageService {
     return new SignPostImageUploadsResponse(publishKey, uploads);
   }
 
+  public SignPostImageUploadsResponse createSignedAdUpload(SignPostImageUploadsRequest request) {
+    ensureConfiguration();
+    if (request.images().size() != 1) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Envia uma imagem de cada vez.");
+    }
+    String path = "ads/" + UUID.randomUUID() + "." + extensionFor(request.images().getFirst().contentType());
+    return new SignPostImageUploadsResponse(publishKey, List.of(createSignedUpload(path)));
+  }
+
+  public void validatePublicAdImageUrl(String imageUrl) {
+    validatePublicImageUrls(List.of(imageUrl), "ads");
+  }
+
   public void validatePublicPostImageUrls(List<String> imageUrls) {
     if (imageUrls.size() > MAX_POST_IMAGES) {
       throw new ResponseStatusException(
@@ -75,10 +88,14 @@ public class SupabaseStorageService {
           "Podes anexar no máximo 3 imagens por publicação."
       );
     }
+    validatePublicImageUrls(imageUrls, "posts");
+  }
+
+  private void validatePublicImageUrls(List<String> imageUrls, String folder) {
     if (imageUrls.isEmpty()) return;
     ensureConfiguration();
 
-    String expectedPath = "/storage/v1/object/public/" + bucket + "/posts/";
+    String expectedPath = "/storage/v1/object/public/" + bucket + "/" + folder + "/";
     String projectHost = URI.create(supabaseUrl).getHost();
     for (String imageUrl : imageUrls) {
       URI uri;
@@ -174,6 +191,13 @@ public class SupabaseStorageService {
       throw new ResponseStatusException(
           HttpStatus.SERVICE_UNAVAILABLE,
           "Configura o URL, o bucket e as chaves do Supabase Storage no backend."
+      );
+    }
+    // A chave "publish" é enviada ao browser: nunca pode ser a secreta.
+    if (publishKey.startsWith("sb_secret_") || secretKey.startsWith("sb_publishable_")) {
+      throw new ResponseStatusException(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "As chaves do Supabase estão trocadas na configuração do servidor."
       );
     }
     URI projectUri;

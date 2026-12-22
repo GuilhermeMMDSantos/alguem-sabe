@@ -1,11 +1,28 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { afterNextRender, Component, computed, inject, PLATFORM_ID, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  HostListener,
+  inject,
+  PLATFORM_ID,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { AdSlot } from './ad-slot';
+import { AdsService } from './ads.service';
+import { CommunityLogo } from './community-logo';
+import { ProfilePage } from './profile-page';
 
-type FeedView = 'Explorar' | 'Guardados';
+type FeedView = 'Explorar' | 'A acompanhar';
+type NotificationType = 'NOVO_COMENTARIO' | 'MARCO_COMENTARIOS' | 'PUBLICACAO_REPROVADA';
+
+const draftKey = 'alguem-conhece-draft';
+const notificationPollMs = 45_000;
 
 const maxPostImages = 3;
 const maxPostImageSizeBytes = 1024 * 1024;
@@ -13,6 +30,7 @@ const supportedPostImageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
 interface Answer {
   id: string;
+  name: string;
   author: string;
   initials: string;
   color: string;
@@ -25,6 +43,7 @@ interface Question {
   id: string;
   title: string;
   body: string;
+  hasOwnTitle: boolean;
   location: string;
   author: string;
   initials: string;
@@ -32,10 +51,10 @@ interface Question {
   time: string;
   createdAt: number;
   images: string[];
-  votes: number;
   answerCount: number;
   approvedAnswerCount: number;
   answers: Answer[];
+  approved: boolean;
 }
 
 interface PublicacaoResponse {
@@ -48,6 +67,7 @@ interface PublicacaoResponse {
   criadaEm: string;
   totalComentarios: number;
   comentariosAprovados: number;
+  aprovada?: boolean;
 }
 
 interface ComentarioResponse {
@@ -59,11 +79,22 @@ interface ComentarioResponse {
   criadaEm: string;
 }
 
-interface StoredFeedState {
-  savedQuestionIds?: string[];
-  votedQuestionIds?: string[];
-  voteCounts?: Record<string, number>;
-  paymentProofs?: PaymentProof[];
+interface NotificacaoResponse {
+  id: number;
+  tipo: NotificationType;
+  mensagem: string;
+  publicacaoId: number | null;
+  lida: boolean;
+  criadaEm: string;
+}
+
+interface AppNotification {
+  id: number;
+  type: NotificationType;
+  message: string;
+  postId: string | null;
+  read: boolean;
+  time: string;
 }
 
 interface DraftImage {
@@ -87,23 +118,19 @@ interface SignedImageUploadsResponse {
 
 const feedColors = ['lilac', 'blue', 'yellow', 'mint', 'peach', 'rose'];
 
-interface PaymentProof {
-  milestone: number;
-  fileName: string;
-  imageData: string;
-  submittedAt: string;
-}
-
 @Component({
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CommunityLogo, AdSlot, ProfilePage],
   selector: 'app-home',
   templateUrl: './app.html',
 })
 export class App {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  protected readonly ads = inject(AdsService);
   private readonly platformId = inject(PLATFORM_ID);
-  private readonly storageKey = 'alguem-conhece-mvp-v1';
+  private readonly destroyRef = inject(DestroyRef);
+  private pendingOpenPost: string | null = null;
+  private notificationTimer: ReturnType<typeof setInterval> | null = null;
 
   protected readonly authenticated = signal(false);
   protected readonly questions = signal<Question[]>([]);
@@ -111,19 +138,25 @@ export class App {
   protected readonly underFiveResponsesOnly = signal(false);
   protected readonly searchTerm = signal('');
   protected readonly expandedQuestionId = signal<string | null>(null);
-  protected readonly savedQuestionIds = signal<string[]>([]);
-  protected readonly votedQuestionIds = signal<string[]>([]);
-  protected readonly voteCounts = signal<Record<string, number>>({});
   protected readonly loadingCommentIds = signal<string[]>([]);
   protected readonly loadedCommentIds = signal<string[]>([]);
   protected readonly commentErrors = signal<Record<string, string>>({});
   protected readonly isLoadingPosts = signal(true);
   protected readonly postsError = signal('');
-  protected readonly adminMode = signal(false);
-  protected readonly isCreateOpen = signal(false);
+  protected readonly isCreateOpen = signal(
+    Boolean(inject(ActivatedRoute, { optional: true })?.snapshot?.data?.['publicar']),
+  );
+  protected readonly isProfile = Boolean(
+    inject(ActivatedRoute, { optional: true })?.snapshot?.data?.['perfil'],
+  );
+  protected readonly openMenuId = signal<string | null>(null);
   protected readonly isMobileMenuOpen = signal(false);
+  protected readonly isSearchOpen = signal(false);
+  protected readonly isNotifOpen = signal(false);
+  protected readonly notifications = signal<AppNotification[]>([]);
+  protected readonly followedIds = signal<string[]>([]);
+  protected readonly ownPostIds = signal<string[]>([]);
   protected readonly toastMessage = signal('');
-  protected readonly draftTitle = signal('');
   protected readonly draftBody = signal('');
   protected readonly draftLocation = signal('');
   protected readonly draftImages = signal<DraftImage[]>([]);
@@ -133,21 +166,19 @@ export class App {
   protected readonly draftImageError = signal('');
   protected readonly draftPostError = signal('');
   protected readonly answerDrafts = signal<Record<string, string>>({});
-  protected readonly paymentProofs = signal<PaymentProof[]>([]);
-  protected readonly isReceiptUploading = signal(false);
+  protected readonly answeredPostIds = signal<string[]>([]);
 
-  protected readonly approvedContributions = computed(() =>
-    this.questions().reduce(
-      (total, question) =>
-        total + question.answers.filter((answer) => answer.author === 'Tu' && answer.approved).length,
-      0,
-    ),
+  protected readonly unreadCount = computed(
+    () => this.notifications().filter((notification) => !notification.read).length,
   );
+  protected readonly followedCount = computed(() => this.followedIds().length);
+  /** Publicações diferentes em que o utilizador respondeu (a mesma regra da recompensa). */
+  protected readonly contributions = computed(() => this.answeredPostIds().length);
   protected readonly rewardProgress = computed(() => {
-    const contributions = this.approvedContributions();
-    return contributions > 0 && contributions % 10 === 0 ? 10 : contributions % 10;
+    const total = this.contributions();
+    return total > 0 && total % 10 === 0 ? 10 : total % 10;
   });
-  protected readonly rewardsUnlocked = computed(() => Math.floor(this.approvedContributions() / 10));
+  protected readonly rewardsUnlocked = computed(() => Math.floor(this.contributions() / 10));
   protected readonly visibleQuestions = computed(() => {
     const view = this.activeView();
     const term = this.searchTerm().trim().toLocaleLowerCase('pt');
@@ -158,9 +189,9 @@ export class App {
           `${question.title} ${question.body} ${question.location}`
             .toLocaleLowerCase('pt')
             .includes(term);
-        const matchesSaved = view !== 'Guardados' || this.savedQuestionIds().includes(question.id);
+        const matchesFollowed = view !== 'A acompanhar' || this.followedIds().includes(question.id);
         const matchesAnswerLimit = !this.underFiveResponsesOnly() || question.answerCount < 5;
-        return matchesTerm && matchesSaved && matchesAnswerLimit;
+        return matchesTerm && matchesFollowed && matchesAnswerLimit;
       })
       .sort((a, b) => b.createdAt - a.createdAt);
   });
@@ -168,14 +199,195 @@ export class App {
   constructor() {
     afterNextRender(() => {
       this.authenticated.set(Boolean(window.sessionStorage.getItem('alguem-conhece-token')));
-      this.restoreFromStorage();
+      if (this.isCreateOpen()) this.restoreDraft();
+      this.ads.load();
+      if (this.isCreateOpen() && !this.authenticated()) void this.router.navigate(['/login']);
+      const toast = window.history.state?.['toast'];
+      if (toast) this.showToast(toast);
       this.loadQuestions();
+      if (this.authenticated()) {
+        this.loadFollowing();
+        this.loadContributions();
+        this.loadNotifications();
+        this.startNotificationPolling();
+        const openPost = window.history.state?.['openPost'];
+        if (openPost) this.pendingOpenPost = String(openPost);
+      }
     });
+    this.destroyRef.onDestroy(() => this.stopNotificationPolling());
+  }
+
+  @HostListener('document:click', ['$event'])
+  protected closeOverlaysOnOutsideClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (this.isNotifOpen() && !target?.closest('.notif-wrap')) this.isNotifOpen.set(false);
+    if (!target?.closest('.post-menu')) this.openMenuId.set(null);
+  }
+
+  @HostListener('document:keydown.escape')
+  protected closeOverlaysOnEscape(): void {
+    this.isNotifOpen.set(false);
+    this.openMenuId.set(null);
+    this.isSearchOpen.set(false);
+    this.isMobileMenuOpen.set(false);
+  }
+
+  protected showAdContact(): void {
+    this.showToast('Em breve: informações para anunciar na plataforma.');
+  }
+
+  protected toggleMenu(questionId: string): void {
+    this.openMenuId.update((open) => (open === questionId ? null : questionId));
+  }
+
+  protected toggleSearch(): void {
+    this.isSearchOpen.update((open) => !open);
+  }
+
+  protected toggleNotifications(): void {
+    this.isNotifOpen.update((open) => !open);
+    if (this.isNotifOpen()) this.loadNotifications();
+  }
+
+  protected isFollowing(questionId: string): boolean {
+    return this.followedIds().includes(questionId);
+  }
+
+  protected isOwnPost(questionId: string): boolean {
+    return this.ownPostIds().includes(questionId);
+  }
+
+  protected async toggleFollow(question: Question): Promise<void> {
+    if (!this.isAuthenticated()) {
+      void this.router.navigate(['/login']);
+      return;
+    }
+    if (this.isOwnPost(question.id)) {
+      this.showToast('Recebes sempre notificações sobre as tuas próprias perguntas.');
+      return;
+    }
+    const following = this.isFollowing(question.id);
+    try {
+      if (following) {
+        await firstValueFrom(
+          this.http.delete<void>(`/api/posts/${question.id}/follow`, { headers: this.authHeaders() }),
+        );
+        this.followedIds.update((ids) => ids.filter((id) => id !== question.id));
+        this.showToast('Deixaste de acompanhar esta pergunta.');
+      } else {
+        await firstValueFrom(
+          this.http.put<void>(`/api/posts/${question.id}/follow`, {}, { headers: this.authHeaders() }),
+        );
+        this.followedIds.update((ids) => [...ids, question.id]);
+        this.showToast('Vais receber notificações quando houver novas respostas.');
+      }
+    } catch (error) {
+      this.showToast(this.getRequestError(error, 'Não foi possível actualizar o acompanhamento.'));
+    }
+  }
+
+  protected async markAllNotificationsRead(): Promise<void> {
+    const previous = this.notifications();
+    this.notifications.set(previous.map((notification) => ({ ...notification, read: true })));
+    try {
+      await firstValueFrom(
+        this.http.put<void>('/api/notifications/read-all', {}, { headers: this.authHeaders() }),
+      );
+    } catch (error) {
+      this.notifications.set(previous);
+      this.showToast(this.getRequestError(error, 'Não foi possível marcar as notificações como lidas.'));
+    }
+  }
+
+  protected async openNotification(notification: AppNotification): Promise<void> {
+    this.isNotifOpen.set(false);
+    if (!notification.read) {
+      this.notifications.update((items) =>
+        items.map((item) => (item.id === notification.id ? { ...item, read: true } : item)),
+      );
+      this.http
+        .put<void>(`/api/notifications/${notification.id}/read`, {}, { headers: this.authHeaders() })
+        .subscribe({ error: () => undefined });
+    }
+    if (!notification.postId) return;
+    if (this.isCreateOpen() || this.isProfile) {
+      void this.router.navigate(['/'], { state: { openPost: notification.postId } });
+      return;
+    }
+    this.revealQuestion(notification.postId);
+  }
+
+  private revealQuestion(questionId: string): void {
+    this.activeView.set('Explorar');
+    this.searchTerm.set('');
+    this.underFiveResponsesOnly.set(false);
+    this.expandedQuestionId.set(questionId);
+    if (!this.loadedCommentIds().includes(questionId)) this.loadComments(questionId);
+    setTimeout(
+      () => document.getElementById(`pergunta-${questionId}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
+      120,
+    );
+  }
+
+  protected loadFollowing(): void {
+    if (!this.isAuthenticated()) return;
+    const headers = this.authHeaders();
+    this.http.get<number[]>('/api/posts/following', { headers }).subscribe({
+      next: (ids) => this.followedIds.set(ids.map(String)),
+      error: () => undefined,
+    });
+    this.http.get<PublicacaoResponse[]>('/api/posts/mine', { headers }).subscribe({
+      next: (posts) => this.ownPostIds.set(posts.map((post) => String(post.id))),
+      error: () => undefined,
+    });
+  }
+
+  private loadContributions(): void {
+    this.http
+      .get<{ publicacaoId: number; aprovado: boolean }[]>('/api/posts/mine/comments', { headers: this.authHeaders() })
+      .subscribe({
+        next: (comments) =>
+          this.answeredPostIds.set([...new Set(comments.filter((comment) => comment.aprovado).map((comment) => String(comment.publicacaoId)))]),
+        error: () => undefined,
+      });
+  }
+
+  protected loadNotifications(): void {
+    if (!this.isAuthenticated()) return;
+    this.http
+      .get<NotificacaoResponse[]>('/api/notifications', { headers: this.authHeaders() })
+      .subscribe({
+        next: (items) =>
+          this.notifications.set(
+            items.map((item) => ({
+              id: item.id,
+              type: item.tipo,
+              message: item.mensagem,
+              postId: item.publicacaoId === null ? null : String(item.publicacaoId),
+              read: item.lida,
+              time: this.relativeTime(Date.parse(item.criadaEm)),
+            })),
+          ),
+        error: () => undefined,
+      });
+  }
+
+  private startNotificationPolling(): void {
+    this.stopNotificationPolling();
+    this.notificationTimer = setInterval(() => {
+      if (!document.hidden) this.loadNotifications();
+    }, notificationPollMs);
+  }
+
+  private stopNotificationPolling(): void {
+    if (this.notificationTimer !== null) clearInterval(this.notificationTimer);
+    this.notificationTimer = null;
   }
 
   protected setView(view: FeedView): void {
     this.activeView.set(view);
     this.isMobileMenuOpen.set(false);
+    this.isSearchOpen.set(false);
   }
 
   protected toggleUnderFiveResponses(): void {
@@ -203,8 +415,15 @@ export class App {
     if (!isPlatformBrowser(this.platformId)) return;
     window.sessionStorage.removeItem('alguem-conhece-token');
     window.sessionStorage.removeItem('alguem-conhece-role');
+    window.sessionStorage.removeItem(draftKey);
     this.authenticated.set(false);
-    this.adminMode.set(false);
+    this.stopNotificationPolling();
+    this.notifications.set([]);
+    this.followedIds.set([]);
+    this.ownPostIds.set([]);
+    this.answeredPostIds.set([]);
+    this.isNotifOpen.set(false);
+    if (this.activeView() === 'A acompanhar') this.activeView.set('Explorar');
     this.expandedQuestionId.set(null);
     this.loadedCommentIds.set([]);
     this.loadingCommentIds.set([]);
@@ -213,8 +432,7 @@ export class App {
     this.questions.update((questions) =>
       questions.map((question) => ({ ...question, answers: [] })),
     );
-    this.isCreateOpen.set(false);
-    this.draftTitle.set('');
+    if (this.isCreateOpen() || this.isProfile) void this.router.navigate(['/']);
     this.draftBody.set('');
     this.draftLocation.set('');
     this.draftImages.set([]);
@@ -223,45 +441,12 @@ export class App {
     this.showToast('Sessão terminada.');
   }
 
-  protected isAdmin(): boolean {
-    return this.isAuthenticated()
-      && window.sessionStorage.getItem('alguem-conhece-role') === 'ADMIN';
-  }
-
   protected isLoadingComments(questionId: string): boolean {
     return this.loadingCommentIds().includes(questionId);
   }
 
   protected commentError(questionId: string): string {
     return this.commentErrors()[questionId] ?? '';
-  }
-
-  protected toggleSaved(questionId: string): void {
-    this.savedQuestionIds.update((ids) =>
-      ids.includes(questionId) ? ids.filter((id) => id !== questionId) : [...ids, questionId],
-    );
-    this.persist();
-    this.showToast(this.savedQuestionIds().includes(questionId) ? 'Pergunta guardada.' : 'Pergunta removida dos guardados.');
-  }
-
-  protected toggleVote(questionId: string): void {
-    const voted = this.votedQuestionIds().includes(questionId);
-    this.votedQuestionIds.update((ids) =>
-      voted ? ids.filter((id) => id !== questionId) : [...ids, questionId],
-    );
-    const updatedVotes = this.questions().find((item) => item.id === questionId)?.votes
-      ?? this.voteCounts()[questionId]
-      ?? 0;
-    this.voteCounts.update((counts) => ({
-      ...counts,
-      [questionId]: updatedVotes + (voted ? -1 : 1),
-    }));
-    this.questions.update((items) =>
-      items.map((item) => item.id === questionId
-        ? { ...item, votes: updatedVotes + (voted ? -1 : 1) }
-        : item),
-    );
-    this.persist();
   }
 
   protected answerText(questionId: string): string {
@@ -302,54 +487,10 @@ export class App {
           : item),
       );
       this.answerDrafts.update((drafts) => ({ ...drafts, [question.id]: '' }));
+      this.followedIds.update((ids) => (ids.includes(question.id) ? ids : [...ids, question.id]));
       this.showToast('Resposta enviada para aprovação da equipa.');
     } catch (error) {
       this.showToast(this.getRequestError(error, 'Não foi possível enviar a resposta.'));
-    }
-  }
-
-  protected async approveAnswer(questionId: string, answerId: string): Promise<void> {
-    try {
-      const comment = await firstValueFrom(
-        this.http.put<ComentarioResponse>(
-          `/api/posts/${questionId}/comments/${answerId}/approve`,
-          {},
-          { headers: this.authHeaders() },
-        ),
-      );
-      this.updateComment(questionId, comment);
-      this.showToast('Resposta aprovada e publicada.');
-    } catch (error) {
-      this.showToast(this.getRequestError(error, 'Não foi possível aprovar a resposta.'));
-    }
-  }
-
-  protected async rejectAnswer(questionId: string, answerId: string): Promise<void> {
-    try {
-      await firstValueFrom(
-        this.http.delete<void>(
-          `/api/posts/${questionId}/comments/${answerId}`,
-          { headers: this.authHeaders() },
-        ),
-      );
-      this.questions.update((items) =>
-        items.map((question) => {
-          if (question.id !== questionId) return question;
-          const removedAnswer = question.answers.find((answer) => answer.id === answerId);
-          return {
-            ...question,
-            answerCount: Math.max(0, question.answerCount - 1),
-            approvedAnswerCount: Math.max(
-              0,
-              question.approvedAnswerCount - Number(removedAnswer?.approved ?? false),
-            ),
-            answers: question.answers.filter((answer) => answer.id !== answerId),
-          };
-        }),
-      );
-      this.showToast('Resposta removida da fila de moderação.');
-    } catch (error) {
-      this.showToast(this.getRequestError(error, 'Não foi possível remover a resposta.'));
     }
   }
 
@@ -358,12 +499,12 @@ export class App {
       void this.router.navigate(['/login']);
       return;
     }
-    this.isCreateOpen.set(true);
+    void this.router.navigate(['/publicar']);
   }
 
   protected closeCreate(): void {
     if (this.isPublishingQuestion()) return;
-    this.isCreateOpen.set(false);
+    void this.router.navigate(['/']);
   }
 
   protected async addDraftImages(event: Event): Promise<void> {
@@ -416,11 +557,9 @@ export class App {
   }
 
   protected async createQuestion(): Promise<void> {
-    const title = this.draftTitle().trim();
     const body = this.draftBody().trim();
     if (
       !this.isAuthenticated()
-      || !title
       || !body
       || this.isReadingDraftImages()
       || this.isPublishingQuestion()
@@ -430,6 +569,10 @@ export class App {
     }
 
     this.isPublishingQuestion.set(true);
+    window.sessionStorage.setItem(
+      draftKey,
+      JSON.stringify({ body: this.draftBody(), location: this.draftLocation() }),
+    );
     this.draftImageError.set('');
     this.draftPostError.set('');
     try {
@@ -486,7 +629,6 @@ export class App {
         this.http.post<PublicacaoResponse>(
           '/api/posts',
           {
-            titulo: title,
             detalhes: body,
             localizacao: this.draftLocation().trim(),
             imagens: imageUrls,
@@ -496,19 +638,19 @@ export class App {
       );
       const question = this.toQuestion(post);
       this.questions.update((items) => [question, ...items]);
-      this.voteCounts.update((counts) => ({ ...counts, [question.id]: question.votes }));
       this.loadedCommentIds.update((ids) => [...ids, question.id]);
+      this.ownPostIds.update((ids) => [...ids, question.id]);
+      this.followedIds.update((ids) => (ids.includes(question.id) ? ids : [...ids, question.id]));
 
       this.activeView.set('Explorar');
       this.expandedQuestionId.set(question.id);
-      this.draftTitle.set('');
+      window.sessionStorage.removeItem(draftKey);
       this.draftBody.set('');
       this.draftLocation.set('');
       this.draftImages.set([]);
       this.draftImageError.set('');
       this.draftPostError.set('');
-      this.isCreateOpen.set(false);
-      this.showToast('A tua pergunta foi publicada.');
+      void this.router.navigate(['/'], { state: { toast: 'A tua pergunta foi enviada para aprovação.' } });
     } catch (error) {
       this.draftPostError.set(this.getRequestError(error, 'Não foi possível publicar a pergunta.'));
     } finally {
@@ -517,132 +659,34 @@ export class App {
     }
   }
 
-  protected toggleAdminMode(): void {
-    if (!this.isAdmin()) return;
-    this.adminMode.update((enabled) => !enabled);
-    this.showToast(this.adminMode() ? 'Modo de moderação activo.' : 'Modo de moderação desactivado.');
-  }
-
-  protected submitPaymentProof(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      input.value = '';
-      this.showToast('Anexa uma imagem JPG, PNG ou WEBP.');
-      return;
-    }
-
-    if (file.size > 1.5 * 1024 * 1024) {
-      input.value = '';
-      this.showToast('A imagem deve ter no máximo 1,5 MB.');
-      return;
-    }
-
-    if (!this.adminMode() || this.rewardsUnlocked() <= this.paymentProofs().length) {
-      input.value = '';
-      this.showToast('Não há uma recompensa disponível para registar.');
-      return;
-    }
-
-    this.isReceiptUploading.set(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      this.isReceiptUploading.set(false);
-      if (typeof reader.result !== 'string') {
-        this.showToast('Não foi possível ler a imagem. Tenta novamente.');
-        return;
-      }
-
-      const proof: PaymentProof = {
-        milestone: this.paymentProofs().length + 1,
-        fileName: file.name,
-        imageData: reader.result,
-        submittedAt: new Intl.DateTimeFormat('pt-AO', { dateStyle: 'medium' }).format(new Date()),
-      };
-      const previousProofs = this.paymentProofs();
-      this.paymentProofs.set([...previousProofs, proof]);
-      if (!this.persist()) {
-        this.paymentProofs.set(previousProofs);
-        input.value = '';
-        return;
-      }
-      input.value = '';
-      this.showToast('Comprovativo do pagamento externo registado.');
-    };
-    reader.onerror = () => {
-      this.isReceiptUploading.set(false);
-      input.value = '';
-      this.showToast('Não foi possível ler a imagem. Tenta novamente.');
-    };
-    reader.readAsDataURL(file);
-  }
-
-  protected pendingAnswers(): number {
-    return this.questions().reduce(
-      (total, question) => total + question.answers.filter((answer) => !answer.approved).length,
-      0,
-    );
-  }
-
-  protected formatVotes(question: Question): number {
-    return question.votes;
-  }
-
   protected approvedAnswerCount(question: Question): number {
     return question.approvedAnswerCount;
   }
 
-  private restoreFromStorage(): void {
-    if (!isPlatformBrowser(this.platformId)) return;
-    const saved = window.localStorage.getItem(this.storageKey);
-    if (!saved) return;
-
+  private restoreDraft(): void {
     try {
-      const state = JSON.parse(saved) as StoredFeedState;
-      if (Array.isArray(state.savedQuestionIds)) this.savedQuestionIds.set(state.savedQuestionIds);
-      if (Array.isArray(state.votedQuestionIds)) this.votedQuestionIds.set(state.votedQuestionIds);
-      if (state.voteCounts && typeof state.voteCounts === 'object') {
-        this.voteCounts.set(state.voteCounts);
-      }
-      if (Array.isArray(state.paymentProofs)) this.paymentProofs.set(state.paymentProofs);
+      const draft = JSON.parse(window.sessionStorage.getItem(draftKey) ?? 'null');
+      this.draftBody.set(draft?.body ?? '');
+      this.draftLocation.set(draft?.location ?? '');
     } catch {
-      window.localStorage.removeItem(this.storageKey);
-      this.showToast('Os dados guardados estavam inválidos e foram reiniciados.');
-    }
-  }
-
-  private persist(): boolean {
-    if (!isPlatformBrowser(this.platformId)) return false;
-    try {
-      window.localStorage.setItem(
-        this.storageKey,
-        JSON.stringify({
-          savedQuestionIds: this.savedQuestionIds(),
-          votedQuestionIds: this.votedQuestionIds(),
-          voteCounts: this.voteCounts(),
-          paymentProofs: this.paymentProofs(),
-        }),
-      );
-      return true;
-    } catch (error) {
-      const message =
-        error instanceof DOMException && error.name === 'QuotaExceededError'
-          ? 'O armazenamento do navegador está cheio; reduz o tamanho da imagem e tenta novamente.'
-          : 'Não foi possível guardar os dados neste navegador.';
-      this.showToast(message);
-      return false;
+      window.sessionStorage.removeItem(draftKey);
     }
   }
 
   protected loadQuestions(): void {
     this.isLoadingPosts.set(true);
     this.postsError.set('');
-    this.http.get<PublicacaoResponse[]>('/api/posts').subscribe({
+    const token = isPlatformBrowser(this.platformId)
+      ? window.sessionStorage.getItem('alguem-conhece-token')
+      : null;
+    // Com sessão, a lista inclui as publicações do próprio que ainda esperam aprovação.
+    const options: { headers?: Record<string, string> } = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+    this.http.get<PublicacaoResponse[]>('/api/posts', options).subscribe({
       next: (posts) => {
         this.questions.set(posts.map((post) => this.toQuestion(post)));
         this.isLoadingPosts.set(false);
+        if (this.pendingOpenPost) this.revealQuestion(this.pendingOpenPost);
+        this.pendingOpenPost = null;
       },
       error: (error: unknown) => {
         this.isLoadingPosts.set(false);
@@ -690,24 +734,32 @@ export class App {
       id,
       title: post.titulo,
       body: post.detalhes,
+      hasOwnTitle: !this.isTitleFromBody(post.titulo, post.detalhes),
       location: post.localizacao ?? '',
-      author: 'Membro da comunidade',
+      author: post.autor,
       initials: 'MC',
       color: feedColors[post.id % feedColors.length],
       time: this.relativeTime(createdAt),
       createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
       images: Array.isArray(post.imagens) ? post.imagens : [],
-      votes: this.voteCounts()[id] ?? 0,
       answerCount: post.totalComentarios,
       approvedAnswerCount: post.comentariosAprovados,
       answers: [],
+      approved: post.aprovada !== false,
     };
+  }
+
+  /** Nas publicações novas o título é o início da descrição; não se mostra em duplicado. */
+  private isTitleFromBody(title: string, body: string): boolean {
+    const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
+    return normalize(body).startsWith(normalize(title.replace(/…$/, '')));
   }
 
   private toAnswer(comment: ComentarioResponse): Answer {
     const createdAt = Date.parse(comment.criadaEm);
     return {
       id: String(comment.id),
+      name: comment.autor,
       author: comment.doUtilizador ? 'Tu' : comment.autor,
       initials: comment.doUtilizador ? 'TU' : 'MC',
       color: comment.doUtilizador ? 'blue' : 'mint',
@@ -726,22 +778,6 @@ export class App {
     if (elapsedHours < 24) return `há ${elapsedHours} h`;
     const elapsedDays = Math.floor(elapsedHours / 24);
     return `há ${elapsedDays} d`;
-  }
-
-  private updateComment(questionId: string, comment: ComentarioResponse): void {
-    this.questions.update((items) =>
-      items.map((question) => {
-        if (question.id !== questionId) return question;
-        const previous = question.answers.find((answer) => answer.id === String(comment.id));
-        return {
-          ...question,
-          approvedAnswerCount: question.approvedAnswerCount + Number(!previous?.approved && comment.aprovado),
-          answers: question.answers.map((answer) =>
-            answer.id === String(comment.id) ? this.toAnswer(comment) : answer,
-          ),
-        };
-      }),
-    );
   }
 
   private authHeaders(): { Authorization: string } {
@@ -781,7 +817,10 @@ export class App {
 
   private getDraftImageUploadError(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 401 || error.status === 403) {
+      if (error.url?.includes('/storage/v1/')) {
+        return 'O armazenamento recusou a imagem. Tenta novamente; se persistir, avisa a equipa.';
+      }
+      if (error.status === 401) {
         return 'A tua sessão expirou. Inicia sessão novamente para enviar imagens.';
       }
       if (error.status === 0) {

@@ -12,5 +12,6 @@ public record PublicacaoResponse(
     String autor,
     LocalDateTime criadaEm,
     long totalComentarios,
-    long comentariosAprovados
+    long comentariosAprovados,
+    boolean aprovada
 ) {}

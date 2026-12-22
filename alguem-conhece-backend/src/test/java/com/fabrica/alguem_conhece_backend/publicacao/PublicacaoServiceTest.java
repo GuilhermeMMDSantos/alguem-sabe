@@ -5,13 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fabrica.alguem_conhece_backend.auth.User;
 import com.fabrica.alguem_conhece_backend.auth.UserRepository;
 import com.fabrica.alguem_conhece_backend.auth.UserRole;
+import com.fabrica.alguem_conhece_backend.notificacao.NotificacaoService;
 import com.fabrica.alguem_conhece_backend.publicacao.dto.CriarComentarioRequest;
 import com.fabrica.alguem_conhece_backend.publicacao.dto.CriarDenunciaPublicacaoRequest;
 import com.fabrica.alguem_conhece_backend.publicacao.dto.CriarPublicacaoRequest;
@@ -47,6 +50,12 @@ class PublicacaoServiceTest {
 
   @Mock
   private SupabaseStorageService storageService;
+
+  @Mock
+  private SeguimentoPublicacaoRepository seguimentoRepository;
+
+  @Mock
+  private NotificacaoService notificacaoService;
 
   @InjectMocks
   private PublicacaoService publicacaoService;
@@ -92,6 +101,7 @@ class PublicacaoServiceTest {
   @Test
   void listsOnlyTheAuthenticatedUsersPublications() {
     Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
     publication.setId(42L);
     publication.setTitulo("A minha publicação");
     publication.setDetalhes("Detalhes");
@@ -112,6 +122,7 @@ class PublicacaoServiceTest {
   @Test
   void listsTheAuthenticatedUsersCommentsWithTheirPublicationTitle() {
     Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
     publication.setId(42L);
     publication.setTitulo("Publicação original");
     Comentario comment = new Comentario();
@@ -129,7 +140,7 @@ class PublicacaoServiceTest {
     assertEquals(1, response.size());
     assertEquals("A minha resposta", response.getFirst().texto());
     assertEquals("Publicação original", response.getFirst().tituloPublicacao());
-    assertTrue(response.getFirst().aprovado());
+    assertFalse(response.getFirst().aprovado());
     verify(comentarioRepository).findAllByAutor_IdOrderByCriadaEmDesc(member.getId());
   }
 
@@ -139,9 +150,9 @@ class PublicacaoServiceTest {
     comment.setId(23L);
     comment.setTexto("Resposta pública");
     comment.setAutor(member);
-    comment.setAprovado(false);
+    comment.setAprovado(true);
     comment.setCriadaEm(LocalDateTime.of(2026, 12, 21, 12, 0));
-    when(publicacaoRepository.existsById(42L)).thenReturn(true);
+    when(publicacaoRepository.findById(42L)).thenReturn(Optional.of(publicationAuthoredBy(null)));
     when(comentarioRepository.findAllByPublicacao_IdOrderByCriadaEmAsc(42L)).thenReturn(List.of(comment));
 
     var response = publicacaoService.listarComentarios(42L, null);
@@ -154,8 +165,9 @@ class PublicacaoServiceTest {
   }
 
   @Test
-  void createsAndPublishesCommentImmediatelyForAuthenticatedUser() {
+  void createsAPendingCommentForAuthenticatedUser() {
     Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
     publication.setId(42L);
     when(publicacaoRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(publication));
     when(comentarioRepository.countByPublicacao_Id(42L)).thenReturn(4L);
@@ -175,10 +187,10 @@ class PublicacaoServiceTest {
     ArgumentCaptor<Comentario> commentCaptor = ArgumentCaptor.forClass(Comentario.class);
     verify(comentarioRepository).save(commentCaptor.capture());
     assertEquals("Conheço uma loja.", commentCaptor.getValue().getTexto());
-    assertTrue(commentCaptor.getValue().isAprovado());
+    assertTrue(!commentCaptor.getValue().isAprovado());
     assertEquals(publication, commentCaptor.getValue().getPublicacao());
     assertEquals(member, commentCaptor.getValue().getAutor());
-    assertTrue(response.aprovado());
+    assertTrue(!response.aprovado());
   }
 
   @Test
@@ -186,6 +198,7 @@ class PublicacaoServiceTest {
     User author = new User();
     author.setId(8L);
     Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
     publication.setId(42L);
     publication.setAutor(author);
     when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
@@ -213,6 +226,7 @@ class PublicacaoServiceTest {
   void allowsAdminsToDeletePublicationAndItsReportsAndComments() {
     member.setRole(UserRole.ADMIN);
     Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
     publication.setId(42L);
     when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
     when(publicacaoRepository.findById(42L)).thenReturn(Optional.of(publication));
@@ -221,12 +235,15 @@ class PublicacaoServiceTest {
 
     verify(denunciaRepository).deleteAllByPublicacao_Id(42L);
     verify(comentarioRepository).deleteAllByPublicacao_Id(42L);
+    verify(seguimentoRepository).deleteAllByPublicacao_Id(42L);
+    verify(notificacaoService).removerDaPublicacao(42L);
     verify(publicacaoRepository).delete(publication);
   }
 
   @Test
   void rejectsReportAttemptsByThePublicationAuthor() {
     Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
     publication.setId(42L);
     publication.setAutor(member);
     when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
@@ -250,6 +267,7 @@ class PublicacaoServiceTest {
     User author = new User();
     author.setId(8L);
     Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
     publication.setId(42L);
     publication.setAutor(author);
     when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
@@ -284,7 +302,7 @@ class PublicacaoServiceTest {
 
   @Test
   void rejectsCommentWhenPublicationAlreadyHasFiveComments() {
-    when(publicacaoRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(new Publicacao()));
+    when(publicacaoRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(publicationAuthoredBy(null)));
     when(comentarioRepository.countByPublicacao_Id(42L)).thenReturn(5L);
 
     ResponseStatusException error = assertThrows(
@@ -295,5 +313,150 @@ class PublicacaoServiceTest {
     assertEquals(409, error.getStatusCode().value());
     verify(comentarioRepository, never()).save(any(Comentario.class));
     verify(userRepository, never()).findByNumeroTelefone(PHONE);
+  }
+
+  private Publicacao publicationAuthoredBy(User author) {
+    Publicacao publication = new Publicacao();
+    publication.setAprovada(true);
+    publication.setId(42L);
+    publication.setTitulo("Procuro um técnico");
+    publication.setAutor(author);
+    return publication;
+  }
+
+  private void stubCommentSaving(Publicacao publication) {
+    when(publicacaoRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(publication));
+    when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
+    when(comentarioRepository.save(any(Comentario.class))).thenAnswer(invocation -> {
+      Comentario comment = invocation.getArgument(0);
+      comment.setId(5L);
+      return comment;
+    });
+  }
+
+  @Test
+  void makesTheCommenterFollowThePublicationOnce() {
+    stubCommentSaving(publicationAuthoredBy(null));
+    when(seguimentoRepository.existsByPublicacao_IdAndUtilizador_Id(42L, member.getId())).thenReturn(false);
+
+    publicacaoService.criarComentario(42L, new CriarComentarioRequest("Conheço."), userDetails);
+
+    ArgumentCaptor<SeguimentoPublicacao> captor = ArgumentCaptor.forClass(SeguimentoPublicacao.class);
+    verify(seguimentoRepository).save(captor.capture());
+    assertEquals(member, captor.getValue().getUtilizador());
+  }
+
+  @Test
+  void doesNotDuplicateAnExistingFollow() {
+    stubCommentSaving(publicationAuthoredBy(null));
+    when(seguimentoRepository.existsByPublicacao_IdAndUtilizador_Id(42L, member.getId())).thenReturn(true);
+
+    publicacaoService.criarComentario(42L, new CriarComentarioRequest("Conheço."), userDetails);
+
+    verify(seguimentoRepository, never()).save(any(SeguimentoPublicacao.class));
+  }
+
+  @Test
+  void approvingACommentNotifiesAndCountsTowardsTheMilestone() {
+    Comentario comment = pendingComment();
+    when(comentarioRepository.contarPublicacoesComentadasPor(member.getId())).thenReturn(10L);
+
+    publicacaoService.aprovarComentario(42L, 5L, userDetails);
+
+    assertTrue(comment.isAprovado());
+    verify(notificacaoService).notificarNovoComentario(eq(comment.getPublicacao()), eq(comment.getAutor()), any());
+    verify(notificacaoService).notificarAdminsMarco(comment.getAutor(), 10L);
+  }
+
+  @Test
+  void onlyAdminsCanApprove() {
+    when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
+
+    assertThrows(ResponseStatusException.class,
+        () -> publicacaoService.aprovarComentario(42L, 5L, userDetails));
+  }
+
+  @Test
+  void rejectingAPendingPublicationNotifiesItsAuthor() {
+    member.setRole(UserRole.ADMIN);
+    User author = new User();
+    author.setId(8L);
+    Publicacao publication = publicationAuthoredBy(author);
+    publication.setTitulo("Procuro um técnico");
+    publication.setAprovada(false);
+    when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
+    when(publicacaoRepository.findById(42L)).thenReturn(Optional.of(publication));
+
+    publicacaoService.reprovarPublicacao(42L, userDetails);
+
+    verify(publicacaoRepository).delete(publication);
+    verify(notificacaoService).notificarPublicacaoReprovada(author, "Procuro um técnico");
+  }
+
+  @Test
+  void showsOnlyTheUsernameToVisitors() {
+    User author = new User();
+    author.setId(8L);
+    author.setNumeroTelefone("923456789");
+    author.setNomeUtilizador("maria_luanda");
+    Publicacao publication = publicationAuthoredBy(author);
+    publication.setAprovada(true);
+    when(publicacaoRepository.findAllByOrderByCriadaEmDesc()).thenReturn(List.of(publication));
+
+    assertEquals("maria_luanda", publicacaoService.listarPublicacoes(null).getFirst().autor());
+  }
+
+  private Comentario pendingComment() {
+    User admin = new User();
+    admin.setId(1L);
+    admin.setRole(UserRole.ADMIN);
+    User writer = new User();
+    writer.setId(9L);
+    writer.setRole(UserRole.USER);
+    Comentario comment = new Comentario();
+    comment.setAutor(writer);
+    comment.setPublicacao(publicationAuthoredBy(null));
+    when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(admin));
+    when(comentarioRepository.findByIdAndPublicacao_Id(5L, 42L)).thenReturn(Optional.of(comment));
+    return comment;
+  }
+
+  @Test
+  void listsFollowedPublicationsTogetherWithTheUsersOwn() {
+    when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
+    when(seguimentoRepository.findPublicacaoIdsByUtilizadorId(member.getId())).thenReturn(List.of(3L, 5L));
+    when(publicacaoRepository.findIdsByAutorId(member.getId())).thenReturn(List.of(5L, 9L));
+
+    assertEquals(List.of(3L, 5L, 9L), publicacaoService.listarPublicacoesAcompanhadas(userDetails));
+  }
+
+  @Test
+  void followsAPublicationForTheAuthenticatedUser() {
+    User author = new User();
+    author.setId(8L);
+    when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
+    when(publicacaoRepository.findById(42L)).thenReturn(Optional.of(publicationAuthoredBy(author)));
+
+    publicacaoService.acompanharPublicacao(42L, userDetails);
+
+    verify(seguimentoRepository, times(1)).save(any(SeguimentoPublicacao.class));
+  }
+
+  @Test
+  void unfollowsAPublicationButNeverYourOwn() {
+    User author = new User();
+    author.setId(8L);
+    when(userRepository.findByNumeroTelefone(PHONE)).thenReturn(Optional.of(member));
+    when(publicacaoRepository.findById(42L)).thenReturn(Optional.of(publicationAuthoredBy(author)));
+
+    publicacaoService.deixarDeAcompanharPublicacao(42L, userDetails);
+    verify(seguimentoRepository).deleteByPublicacao_IdAndUtilizador_Id(42L, member.getId());
+
+    when(publicacaoRepository.findById(43L)).thenReturn(Optional.of(publicationAuthoredBy(member)));
+    ResponseStatusException error = assertThrows(
+        ResponseStatusException.class,
+        () -> publicacaoService.deixarDeAcompanharPublicacao(43L, userDetails)
+    );
+    assertEquals(409, error.getStatusCode().value());
   }
 }

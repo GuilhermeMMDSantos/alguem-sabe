@@ -1,266 +1,80 @@
-<header class="topbar">
+<header class="topbar" [class.publishing]="isCreateOpen() || isProfile" [class.search-open]="isSearchOpen()">
   <div class="topbar-inner">
     <button class="mobile-menu icon-button" aria-label="Abrir navegação" (click)="isMobileMenuOpen.set(!isMobileMenuOpen())">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
     </button>
-    <a class="brand" href="#" aria-label="Alguém Conhece - início">
-      <span class="brand-mark"><span></span><span></span><span></span></span>
-      <span>alguém<span class="brand-light">conhece</span></span>
+    <a class="brand" routerLink="/" aria-label="Alguém Conhece - início">
+      <app-community-logo class="brand-mark" />
+      <span class="brand-text">alguém<span class="brand-light">conhece</span></span>
     </a>
     <label class="search-box">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.3 4.3" /></svg>
       <input type="search" placeholder="Produto ou serviço que procuras?" [value]="searchTerm()" (input)="searchTerm.set($any($event.target).value)" aria-label="Pesquisar perguntas">
-      <kbd>⌘ K</kbd>
     </label>
     <div class="topbar-actions">
+      <button class="icon-button search-toggle" type="button" aria-label="Pesquisar" [attr.aria-expanded]="isSearchOpen()" (click)="toggleSearch()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.3 4.3" /></svg>
+      </button>
+      @if (isAuthenticated()) {
+        <div class="notif-wrap">
+          <button class="icon-button notif-button" type="button" aria-label="Notificações" aria-haspopup="dialog" [attr.aria-expanded]="isNotifOpen()" (click)="toggleNotifications()">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+            @if (unreadCount() > 0) { <span class="notif-badge">{{ unreadCount() > 9 ? '9+' : unreadCount() }}</span> }
+          </button>
+          @if (isNotifOpen()) {
+            <div class="notif-panel" role="dialog" aria-label="Notificações">
+              <div class="notif-head">
+                <strong>Notificações</strong>
+                @if (unreadCount() > 0) { <button type="button" class="notif-markall" (click)="markAllNotificationsRead()">Marcar todas como lidas</button> }
+              </div>
+              @if (notifications().length === 0) {
+                <p class="notif-empty">Ainda não tens notificações. Quando alguém responder a uma pergunta que acompanhas, avisamos-te aqui.</p>
+              } @else {
+                <ul class="notif-list">
+                  @for (notification of notifications(); track notification.id) {
+                    <li>
+                      <button type="button" class="notif-item" [class.unread]="!notification.read" [class.milestone]="notification.type === 'MARCO_COMENTARIOS'" (click)="openNotification(notification)">
+                        <span class="notif-dot" aria-hidden="true"></span>
+                        <span class="notif-text">
+                          <span class="notif-msg">{{ notification.message }}</span>
+                          <span class="notif-time">{{ notification.time }}</span>
+                        </span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </div>
+      }
       <button class="button button-outline topbar-create" (click)="openCreate()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         Fazer uma pergunta
       </button>
       @if (isAuthenticated()) {
+        <a class="icon-button notif-button profile-link" routerLink="/perfil" aria-label="O meu perfil" title="O meu perfil">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+        </a>
+      }
+      @if (isAuthenticated()) {
         <button class="auth-nav logout-button" type="button" (click)="logout()">Sair</button>
       } @else {
         <a class="auth-nav" routerLink="/login">Entrar</a>
-        <a class="button button-primary auth-signup" routerLink="/cadastro">Criar conta</a>
       }
     </div>
   </div>
 </header>
 
-<div class="page-shell">
-  @if (isMobileMenuOpen()) {
-    <button class="mobile-scrim" aria-label="Fechar navegação" (click)="isMobileMenuOpen.set(false)"></button>
-  }
-
-  <aside class="left-sidebar" [class.mobile-open]="isMobileMenuOpen()">
-    <div class="sidebar-content">
-      <div class="sidebar-section">
-        <p class="sidebar-label">MENU</p>
-        <button class="nav-link" [class.active]="activeView() === 'Explorar'" (click)="setView('Explorar')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 10 8-6 8 6v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
-          Explorar
-        </button>
-        <button class="nav-link" [class.active]="activeView() === 'Guardados'" (click)="setView('Guardados')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z" /></svg>
-          Guardados
-          @if (savedQuestionIds().length > 0) { <span class="nav-count">{{ savedQuestionIds().length }}</span> }
-        </button>
-      </div>
-
-    </div>
-  </aside>
-
-  <main class="main-content">
-    <section class="welcome-banner">
-      <div class="welcome-copy">
-        <div class="eyebrow"><span class="live-dot"></span> Recomendações de produtos e serviços</div>
-        <h1>Existe sempre alguém que conhece<span class="question-mark">.</span></h1>
-        <p>Pergunta à comunidade onde encontrar produtos e serviços de confiança.</p>
-      </div>
-      <div class="welcome-art" aria-hidden="true">
-        <span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span>
-        <span class="art-sun">?</span><span class="art-star star-one">✳</span><span class="art-star star-two">✳</span>
-        <span class="art-note note-one">alguém sabe!</span><span class="art-note note-two">✦</span>
-      </div>
-    </section>
-
-    <section class="feed-column">
-      <div class="feed-heading">
-        <div>
-          <div class="section-kicker">A COMUNIDADE</div>
-          <h2>Recomendações de produtos e serviços</h2>
-        </div>
-        <span class="question-total">{{ visibleQuestions().length }} perguntas</span>
-      </div>
-
-      <div class="feed-tabs" role="group" aria-label="Filtrar publicações">
-        <button
-          type="button"
-          [class.active]="underFiveResponsesOnly()"
-          [attr.aria-pressed]="underFiveResponsesOnly()"
-          (click)="toggleUnderFiveResponses()"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4" /></svg>
-          Menos de 5 respostas
-        </button>
-      </div>
-
-      @if (adminMode()) {
-        <div class="moderation-banner">
-          <div class="moderation-icon">✓</div>
-          <div><strong>Modo de moderação</strong><span>{{ pendingAnswers() }} respostas aguardam aprovação</span></div>
-          <button (click)="toggleAdminMode()">Sair</button>
-        </div>
-      }
-
-      @for (question of visibleQuestions(); track question.id) {
-        <article class="question-card" [class.question-expanded]="expandedQuestionId() === question.id">
-          <div class="vote-rail">
-            <button class="vote-button" [class.voted]="votedQuestionIds().includes(question.id)" aria-label="Apoiar pergunta" (click)="toggleVote(question.id)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6" /></svg>
-            </button>
-            <span>{{ formatVotes(question) }}</span>
-            <span class="vote-caption">apoios</span>
-          </div>
-          <div class="question-main">
-            <div class="question-meta">
-              @if (question.location) {
-                <span>{{ question.location }}</span>
-                <span class="meta-dot">·</span>
-              }
-              <span>{{ question.time }}</span>
-            </div>
-            <button class="question-title" (click)="toggleQuestion(question.id)">{{ question.title }}</button>
-            <p class="question-body">{{ question.body }}</p>
-            @if (question.images.length > 0) {
-              <div class="question-images" [attr.aria-label]="'Imagens anexadas à publicação: ' + question.title">
-                @for (image of question.images; track image) {
-                  <a class="question-image-link" [href]="image" target="_blank" rel="noopener noreferrer">
-                    <img [src]="image" [alt]="'Imagem anexada: ' + question.title" loading="lazy">
-                  </a>
-                }
-              </div>
-            }
-            <div class="question-actions">
-              @if (isAuthenticated()) {
-                <button class="action-link" (click)="toggleQuestion(question.id)">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4a7.5 7.5 0 1 1 16-5.5Z" /></svg>
-                  {{ approvedAnswerCount(question) }} respostas
-                </button>
-              } @else {
-                <a class="action-link" routerLink="/login">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4a7.5 7.5 0 1 1 16-5.5Z" /></svg>
-                  Entrar para ver respostas
-                </a>
-              }
-              <span class="author-chip"><span class="avatar avatar-small" [attr.data-color]="question.color">{{ question.initials }}</span> {{ question.author }}</span>
-              <button class="icon-action save-action" [class.saved]="savedQuestionIds().includes(question.id)" [attr.aria-label]="savedQuestionIds().includes(question.id) ? 'Remover dos guardados' : 'Guardar pergunta'" (click)="toggleSaved(question.id)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4z" /></svg>
-              </button>
-              <button class="icon-action" aria-label="Mais opções" (click)="showToast('Obrigado por manter a comunidade útil e respeitosa.')">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>
-              </button>
-            </div>
-
-            @if (isAuthenticated() && expandedQuestionId() === question.id) {
-              <div class="answers-panel">
-                <div class="answers-heading"><span>RESPOSTAS</span><span>{{ question.answerCount }}/5</span></div>
-                @if (isLoadingComments(question.id)) {
-                  <p class="limit-note">A carregar respostas...</p>
-                } @else if (commentError(question.id)) {
-                  <p class="limit-note" role="alert">{{ commentError(question.id) }}</p>
-                  <button class="action-link" (click)="loadComments(question.id)">Tentar novamente</button>
-                } @else {
-                @for (answer of question.answers; track answer.id) {
-                  @if (answer.approved || adminMode() || answer.author === 'Tu') {
-                    <div class="answer-row" [class.answer-pending]="!answer.approved">
-                      <span class="avatar avatar-small" [attr.data-color]="answer.color">{{ answer.initials }}</span>
-                      <div class="answer-content">
-                        <div class="answer-meta"><strong>{{ answer.author }}</strong><span>{{ answer.time }}</span>
-                          @if (!answer.approved) { <span class="pending-label">A aguardar aprovação</span> }
-                        </div>
-                        <p>{{ answer.body }}</p>
-                        @if (adminMode() && !answer.approved) {
-                          <div class="review-actions">
-                            <button class="approve-button" (click)="approveAnswer(question.id, answer.id)">Aprovar</button>
-                            <button class="reject-button" (click)="rejectAnswer(question.id, answer.id)">Remover</button>
-                          </div>
-                        }
-                      </div>
-                    </div>
-                  }
-                }
-                @if (question.answerCount >= 5) {
-                  <p class="limit-note">Esta publicação atingiu o limite de 5 respostas.</p>
-                } @else {
-                  <div class="answer-composer">
-                    <span class="avatar avatar-small avatar-user">M</span>
-                    <div class="answer-input-wrap">
-                      <textarea rows="2" [value]="answerText(question.id)" (input)="setAnswerText(question.id, $any($event.target).value)" placeholder="Conheces a resposta? Partilha aqui..." [attr.aria-label]="'Responder a ' + question.title"></textarea>
-                      <div class="composer-footer"><span>A tua resposta será revista pela equipa.</span><button class="button button-primary button-small" [disabled]="!answerText(question.id).trim()" (click)="submitAnswer(question)">Enviar resposta</button></div>
-                    </div>
-                  </div>
-                }
-                }
-              </div>
-            }
-          </div>
-        </article>
-      } @empty {
-        <div class="empty-state">
-        @if (isLoadingPosts()) {
-          <h3>A carregar publicações...</h3>
-        } @else if (postsError()) {
-          <h3>Não foi possível carregar as publicações</h3>
-          <p>{{ postsError() }}</p>
-          <button class="button button-primary" (click)="loadQuestions()">Tentar novamente</button>
-        } @else {
-          <span>⌕</span>
-          <h3>Não encontrámos perguntas</h3>
-          <p>Experimenta outra pesquisa ou faz uma pergunta à comunidade.</p>
-          <button class="button button-primary" (click)="openCreate()">Fazer uma pergunta</button>
-        }
-        </div>
-      }
-      <div class="feed-end"><span></span><span>Estás a par de tudo</span><span></span></div>
-    </section>
-  </main>
-
-  <aside class="right-sidebar">
-    <section class="reward-card">
-      <div class="reward-topline"><span class="reward-icon">✳</span><span>RECOMPENSAS</span></div>
-      <h3>A tua ajuda<br>faz a diferença.</h3>
-      <p>Recebe 500 Kz por cada 10 respostas aprovadas.</p>
-      @if (isAuthenticated()) {
-      <div class="reward-progress-label"><span>O teu progresso</span><strong>{{ rewardProgress() }}/10</strong></div>
-      <div class="progress-track"><span [style.width.%]="rewardProgress() * 10"></span></div>
-      <div class="reward-foot"><span>{{ approvedContributions() }} respostas aprovadas</span><span>{{ rewardsUnlocked() }} recompensas</span></div>
-      }
-      @if (isAdmin() && adminMode() && rewardsUnlocked() > paymentProofs().length) {
-        <div class="proof-upload">
-          <strong>Pagamento feito fora da plataforma?</strong>
-          <span>Anexa a imagem do comprovativo para registar a recompensa.</span>
-          <label class="proof-upload-button" [class.uploading]="isReceiptUploading()">
-            <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="isReceiptUploading()" (change)="submitPaymentProof($event)">
-            {{ isReceiptUploading() ? 'A ler imagem...' : '＋ Anexar comprovativo' }}
-          </label>
-          <small>JPG, PNG ou WEBP · máximo 1,5 MB</small>
-        </div>
-      }
-      @if (paymentProofs().length > 0) {
-        <div class="proof-list">
-          @for (proof of paymentProofs(); track proof.milestone) {
-            <a class="proof-item" [href]="proof.imageData" target="_blank" rel="noopener noreferrer">
-              <img [src]="proof.imageData" [alt]="'Comprovativo da recompensa ' + proof.milestone">
-              <span><strong>Recompensa #{{ proof.milestone }} paga</strong><small>Comprovativo anexado · {{ proof.submittedAt }}</small></span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>
-            </a>
-          }
-        </div>
-      }
-    </section>
-
-    <section class="ad-card">
-      <div class="ad-topline"><span>ESPAÇO PUBLICITÁRIO</span><span>AD</span></div>
-      <div class="ad-illustration"><span class="ad-orb"></span><span class="ad-mini-star">✳</span><span class="ad-tile">A</span></div>
-      <p class="ad-kicker">A tua marca, aqui.</p>
-      <h3>Chega a quem<br>está à procura.</h3>
-      <button (click)="showToast('Em breve: informações para anunciar na plataforma.')">Anuncia connosco <span>↗</span></button>
-    </section>
-
-    <div class="right-links"><a href="#ajuda">Ajuda</a><a href="#termos">Termos</a><a href="#contacto">Contacto</a><span>Feito com cuidado em Angola <b>♥</b></span></div>
-  </aside>
-</div>
-
-<button class="floating-create" aria-label="Fazer uma pergunta" (click)="openCreate()"><span>＋</span> Perguntar</button>
-
-@if (isCreateOpen()) {
-  <div class="modal-backdrop" (click)="closeCreate()">
-    <section class="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
-      <div class="modal-heading"><div><span class="section-kicker">A COMUNIDADE PODE AJUDAR</span><h2 id="create-title">O que procuras?</h2></div><button class="icon-button close-modal" aria-label="Fechar" [disabled]="isPublishingQuestion()" (click)="closeCreate()">×</button></div>
+@if (isProfile) {
+  <app-profile-page />
+} @else if (isCreateOpen()) {
+  <main class="create-page">
+    <section class="create-card" aria-labelledby="create-title">
+      <div class="modal-heading"><div><span class="section-kicker">A COMUNIDADE PODE AJUDAR</span><h1 id="create-title">Publicar uma pergunta</h1></div></div>
       <p class="modal-intro">Diz-nos que produto ou serviço procuras. A comunidade pode recomendar onde encontrar.</p>
-      <label class="field-label">O que procuras?<input type="text" maxlength="120" [value]="draftTitle()" (input)="draftTitle.set($any($event.target).value)" placeholder="Ex.: Onde encontro um bom técnico de ar condicionado?"></label>
-      <label class="field-label">Mais detalhes<textarea rows="4" maxlength="700" [value]="draftBody()" (input)="draftBody.set($any($event.target).value)" placeholder="Partilha detalhes que ajudem a comunidade a recomendar..."></textarea></label>
+      <div class="create-form">
+      <label class="field-label">O que procuras?<textarea rows="5" maxlength="700" [value]="draftBody()" (input)="draftBody.set($any($event.target).value)" placeholder="Ex.: Onde encontro um bom técnico de ar condicionado? Conta os detalhes que ajudem a recomendar."></textarea></label>
       <label class="field-label">Localização (opcional)<input type="text" maxlength="60" [value]="draftLocation()" (input)="draftLocation.set($any($event.target).value)" placeholder="Ex.: Luanda, Maianga"></label>
       <div class="image-upload-field">
         <span class="image-upload-label">Imagens (opcional)</span>
@@ -292,19 +106,218 @@
         }
       </div>
       <div class="modal-note"><span>ⓘ</span> As publicações têm um limite de 5 respostas.</div>
+      </div>
       @if (draftPostError()) { <p class="image-upload-error" role="alert">{{ draftPostError() }}</p> }
-      <div class="modal-actions"><button class="button button-quiet" [disabled]="isPublishingQuestion()" (click)="closeCreate()">Cancelar</button><button class="button button-primary" [disabled]="!draftTitle().trim() || !draftBody().trim() || isReadingDraftImages() || isPublishingQuestion()" (click)="createQuestion()">{{ isPublishingQuestion() ? 'A publicar...' : 'Publicar pergunta' }} <span>→</span></button></div>
+      <div class="modal-actions"><button class="button button-quiet" [disabled]="isPublishingQuestion()" (click)="closeCreate()">Cancelar</button><button class="button button-primary" [disabled]="!draftBody().trim() || isReadingDraftImages() || isPublishingQuestion()" (click)="createQuestion()">{{ isPublishingQuestion() ? 'A publicar...' : 'Publicar pergunta' }}</button></div>
     </section>
-  </div>
+  </main>
+} @else {
+<div class="page-shell">
+  @if (isMobileMenuOpen()) {
+    <button class="mobile-scrim" aria-label="Fechar navegação" (click)="isMobileMenuOpen.set(false)"></button>
+  }
+
+  <aside class="left-sidebar" [class.mobile-open]="isMobileMenuOpen()">
+    <div class="sidebar-content">
+      <button class="drawer-close icon-button" type="button" aria-label="Fechar navegação" (click)="isMobileMenuOpen.set(false)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+      <div class="sidebar-section">
+        <p class="sidebar-label">MENU</p>
+        <button class="nav-link" [class.active]="activeView() === 'Explorar'" (click)="setView('Explorar')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 10 8-6 8 6v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z" /></svg>
+          Explorar
+        </button>
+        @if (isAuthenticated()) {
+          <button class="nav-link" [class.active]="activeView() === 'A acompanhar'" (click)="setView('A acompanhar')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+            A acompanhar
+            @if (followedCount() > 0) { <span class="nav-count">{{ followedCount() }}</span> }
+          </button>
+        }
+      </div>
+
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <section class="welcome-banner">
+      <div class="welcome-copy">
+        <div class="eyebrow"><span class="live-dot"></span> Recomendações de produtos e serviços</div>
+        <h1>Existe sempre alguém que conhece<span class="question-mark">.</span></h1>
+        <p>Pergunta à comunidade onde encontrar produtos e serviços de confiança.</p>
+      </div>
+      <div class="welcome-art" aria-hidden="true">
+        <span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span>
+        <span class="art-star star-one">✳</span><span class="art-star star-two">✳</span>
+        <span class="art-note note-one">alguém sabe!</span><span class="art-note note-two">✦</span>
+      </div>
+    </section>
+
+    <section class="feed-column">
+      <div class="feed-heading">
+        <div>
+          <div class="section-kicker">A COMUNIDADE</div>
+          <h2>Recomendações de produtos e serviços</h2>
+        </div>
+        <span class="question-total">{{ visibleQuestions().length }} perguntas</span>
+      </div>
+
+      <div class="feed-tabs" role="group" aria-label="Filtrar publicações">
+        <button
+          type="button"
+          [class.active]="underFiveResponsesOnly()"
+          [attr.aria-pressed]="underFiveResponsesOnly()"
+          (click)="toggleUnderFiveResponses()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10m-7 6h4" /></svg>
+          Menos de 5 respostas
+        </button>
+      </div>
+
+      @for (question of visibleQuestions(); track question.id) {
+        <article class="question-card" [id]="'pergunta-' + question.id" [class.question-expanded]="expandedQuestionId() === question.id">
+          <header class="post-head">
+            <span class="post-avatar" [attr.data-color]="question.color"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></svg></span>
+            <strong>@{{ question.author }}</strong>
+            <span aria-hidden="true">•</span>
+            @if (question.location) {
+              <span>{{ question.location }}</span>
+              <span aria-hidden="true">•</span>
+            }
+            <span>{{ question.time }}</span>
+            @if (!question.approved) { <span class="pending-label">A aguardar aprovação</span> }
+            @if (isAuthenticated()) {
+              <div class="post-menu">
+                <button type="button" class="post-menu-button" aria-label="Mais opções" aria-haspopup="true" [attr.aria-expanded]="openMenuId() === question.id" (click)="toggleMenu(question.id)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+                </button>
+                @if (openMenuId() === question.id) {
+                  <div class="post-menu-panel">
+                    <button type="button" class="follow-action" [class.following]="isFollowing(question.id)" [attr.aria-pressed]="isFollowing(question.id)" (click)="openMenuId.set(null); toggleFollow(question)">
+                      <span>{{ isFollowing(question.id) ? 'A acompanhar' : 'Acompanhar' }}</span>
+                      @if (isFollowing(question.id)) { <span aria-hidden="true">✓</span> }
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+          </header>
+          @if (question.hasOwnTitle) {
+            <button class="question-title" (click)="toggleQuestion(question.id)">{{ question.title }}</button>
+            <p class="question-body">{{ question.body }}</p>
+          } @else {
+            <button class="question-title question-description" (click)="toggleQuestion(question.id)">{{ question.body }}</button>
+          }
+          @if (question.images.length > 0) {
+            <div class="question-images" [class.single]="question.images.length === 1" [attr.aria-label]="'Imagens anexadas à publicação: ' + question.title">
+              @for (image of question.images; track image) {
+                <a class="question-image-link" [href]="image" target="_blank" rel="noopener noreferrer">
+                  <img [src]="image" [alt]="'Imagem anexada: ' + question.title" loading="lazy">
+                </a>
+              }
+            </div>
+          }
+          @if (question.approved) {
+          <div class="question-actions">
+            @if (isAuthenticated()) {
+              <button class="action-link" (click)="toggleQuestion(question.id)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4a7.5 7.5 0 1 1 16-5.5Z" /></svg>
+                {{ approvedAnswerCount(question) }} respostas
+              </button>
+            } @else {
+              <a class="action-link" routerLink="/login">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1-4a7.5 7.5 0 1 1 16-5.5Z" /></svg>
+                Entrar para ver respostas
+              </a>
+            }
+          </div>
+
+          }
+
+          @if (question.approved && isAuthenticated() && expandedQuestionId() === question.id) {
+            <div class="answers-panel">
+              @if (isLoadingComments(question.id)) {
+                <p class="limit-note">A carregar respostas...</p>
+              } @else if (commentError(question.id)) {
+                <p class="limit-note" role="alert">{{ commentError(question.id) }}</p>
+                <button class="action-link" (click)="loadComments(question.id)">Tentar novamente</button>
+              } @else {
+                @if (isOwnPost(question.id)) {
+                  <p class="limit-note">Esta publicação é tua. Só os outros utilizadores podem responder.</p>
+                } @else if (question.answerCount >= 5) {
+                  <p class="limit-note">Esta publicação atingiu o limite de 5 respostas.</p>
+                } @else {
+                  <div class="answer-composer">
+                    <textarea rows="1" [value]="answerText(question.id)" (input)="setAnswerText(question.id, $any($event.target).value)" placeholder="Juntar-se à conversa" [attr.aria-label]="'Responder a ' + question.title"></textarea>
+                    <div class="composer-footer"><button class="button button-primary button-small" [disabled]="!answerText(question.id).trim()" (click)="submitAnswer(question)">Responder</button></div>
+                  </div>
+                }
+                <div class="answers-heading"><span>Respostas</span><span>{{ question.answerCount }}/5</span></div>
+                @for (answer of question.answers; track answer.id) {
+                  @if (answer.approved || answer.author === 'Tu') {
+                    <div class="answer-row" [class.answer-pending]="!answer.approved">
+                      <span class="post-avatar" [attr.data-color]="answer.color"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></svg></span>
+                      <div class="answer-content">
+                        <div class="answer-meta"><strong>@{{ answer.name }}{{ answer.author === 'Tu' ? ' (Tu)' : '' }}</strong> <span aria-hidden="true">•</span> <span>{{ answer.time }}</span>
+                          @if (!answer.approved) { <span class="pending-label">A aguardar aprovação</span> }
+                        </div>
+                        <p>{{ answer.body }}</p>
+                      </div>
+                    </div>
+                  }
+                }
+              }
+            </div>
+          }
+        </article>
+      } @empty {
+        <div class="empty-state">
+        @if (isLoadingPosts()) {
+          <h3>A carregar publicações...</h3>
+        } @else if (postsError()) {
+          <h3>Não foi possível carregar as publicações</h3>
+          <p>{{ postsError() }}</p>
+          <button class="button button-primary" (click)="loadQuestions()">Tentar novamente</button>
+        } @else if (activeView() === 'A acompanhar') {
+          <span>♢</span>
+          <h3>Ainda não acompanhas nenhuma pergunta</h3>
+          <p>Toca em “Acompanhar” numa pergunta para receberes uma notificação sempre que alguém responder.</p>
+          <button class="button button-primary" (click)="setView('Explorar')">Explorar perguntas</button>
+        } @else {
+          <span>⌕</span>
+          <h3>Não encontrámos perguntas</h3>
+          <p>Experimenta outra pesquisa ou faz uma pergunta à comunidade.</p>
+          <button class="button button-primary" (click)="openCreate()">Fazer uma pergunta</button>
+        }
+        </div>
+      }
+      <div class="feed-end"><span></span><span>Estás a par de tudo</span><span></span></div>
+    </section>
+  </main>
+
+  <aside class="right-sidebar">
+    <section class="reward-card">
+      <div class="reward-topline"><span class="reward-icon">✳</span><span>RECOMPENSAS</span></div>
+      <h3>A tua ajuda<br>faz a diferença.</h3>
+      <p>Recebe 500 Kz por cada 10 publicações em que respondes.</p>
+      @if (isAuthenticated()) {
+      <div class="reward-progress-label"><span>O teu progresso</span><strong>{{ rewardProgress() }}/10</strong></div>
+      <div class="progress-track"><span [style.width.%]="rewardProgress() * 10"></span></div>
+      <div class="reward-foot"><span>{{ contributions() }} publicações respondidas</span><span>{{ rewardsUnlocked() }} recompensas</span></div>
+      }
+      @if (isAuthenticated()) { <a class="reward-link" routerLink="/perfil">Ver os meus comprovativos</a> }
+    </section>
+
+    <app-ad-slot [image]="ads.images().direita" [link]="ads.images().direitaLigacao" (viewed)="ads.count('direita', 'view')" (clicked)="ads.count('direita', 'click')" (contact)="showAdContact()" />
+
+    <div class="right-links"><a href="#ajuda">Ajuda</a><a href="#termos">Termos</a><a href="#contacto">Contacto</a><span>Feito com cuidado em Angola <b>♥</b></span></div>
+  </aside>
+</div>
+
+<button class="floating-create" aria-label="Fazer uma pergunta" (click)="openCreate()"><span>＋</span> Perguntar</button>
 }
 
 @if (toastMessage()) {
   <div class="toast-message" role="status"><span>✓</span>{{ toastMessage() }}</div>
-}
-
-@if (isAdmin()) {
-<button class="admin-toggle" [class.admin-active]="adminMode()" (click)="toggleAdminMode()" [attr.aria-label]="adminMode() ? 'Sair do modo de moderação' : 'Abrir modo de moderação'">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6z" /><path d="m9 12 2 2 4-4" /></svg>
-  @if (pendingAnswers() > 0) { <span>{{ pendingAnswers() }}</span> }
-</button>
 }

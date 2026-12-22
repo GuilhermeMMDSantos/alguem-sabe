@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import java.util.Map;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 
@@ -31,5 +32,11 @@ public class GlobalExceptionHandler{
                 .map(error -> error.getDefaultMessage())
                 .orElse("Dados inválidos");
         return ResponseEntity.badRequest().body(Map.of("erro", mensagem));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException ex) {
+        String mensagem = ex.getReason() == null ? "Não foi possível concluir o pedido." : ex.getReason();
+        return ResponseEntity.status(ex.getStatusCode()).body(Map.of("erro", mensagem));
     }
 }

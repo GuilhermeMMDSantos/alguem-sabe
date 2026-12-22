@@ -22,4 +22,12 @@ public class StorageController {
   ) {
     return ResponseEntity.ok(supabaseStorageService.createSignedUploads(request));
   }
+
+  /** Só administradores (ver SecurityConfig). */
+  @PostMapping("/ad-images/upload-url")
+  public ResponseEntity<SignPostImageUploadsResponse> createAdImageUploadUrl(
+      @Valid @RequestBody SignPostImageUploadsRequest request
+  ) {
+    return ResponseEntity.ok(supabaseStorageService.createSignedAdUpload(request));
+  }
 }

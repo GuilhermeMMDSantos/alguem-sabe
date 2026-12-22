@@ -33,7 +33,7 @@ const makePost = (id: number, replyCount = 0, createdAt = '2026-12-20T14:00:00')
   detalhes: 'Detalhes da pergunta.',
   localizacao: 'Luanda',
   imagens: [],
-  autor: 'Membro da comunidade',
+  autor: 'maria_luanda',
   criadaEm: createdAt,
   totalComentarios: replyCount,
   comentariosAprovados: replyCount,
@@ -58,9 +58,26 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     httpTesting.expectOne('/api/posts').flush(posts);
+    flushSessionRequests();
     await fixture.whenStable();
     fixture.detectChanges();
     return fixture;
+  }
+
+  /** Pedidos feitos só quando há sessão: publicações acompanhadas/próprias e notificações. */
+  function flushSessionRequests(
+    overrides: { following?: number[]; mine?: ApiPost[]; notifications?: unknown[] } = {},
+  ): void {
+    const bodies: Record<string, object> = {
+      '/api/posts/following': overrides.following ?? [],
+      '/api/posts/mine': overrides.mine ?? [],
+      '/api/notifications': overrides.notifications ?? [],
+      '/api/ads': {},
+      '/api/posts/mine/comments': [],
+    };
+    httpTesting
+      .match((request) => request.url in bodies)
+      .forEach((request) => request.flush(bodies[request.request.url]));
   }
 
   it('should create the app and explain the community purpose', async () => {
@@ -78,7 +95,9 @@ describe('App', () => {
     const sidebar = compiled.querySelector('.left-sidebar') as HTMLElement;
 
     expect(sidebar.querySelector('.sidebar-label')?.textContent).toContain('MENU');
-    expect(sidebar.querySelector('.left-ad-card')).toBeNull();
+    expect(sidebar.querySelectorAll('.ad-card')).toHaveLength(0);
+    expect(sidebar.textContent).not.toContain('Guardados');
+    expect(sidebar.textContent).not.toContain('A acompanhar');
     expect(sidebar.querySelector('.sidebar-promo')).toBeNull();
     expect(sidebar.querySelector('.sidebar-footer')).toBeNull();
     expect(compiled.querySelector('.community-card')).toBeNull();
@@ -120,7 +139,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     expect(navigate).toHaveBeenCalledWith(['/login']);
-    expect(compiled.querySelector('.create-modal')).toBeNull();
+    expect(compiled.querySelector('.create-card')).toBeNull();
     httpTesting.expectNone('/api/posts/1/comments');
   });
 
@@ -158,7 +177,7 @@ describe('App', () => {
     expect(compiled.querySelector('.reward-card')).not.toBeNull();
     expect(compiled.querySelector('.reward-progress-label')).toBeNull();
     expect(compiled.querySelector('a.auth-nav[href="/login"]')?.textContent).toContain('Entrar');
-    expect(compiled.querySelector('a.auth-signup[href="/cadastro"]')).not.toBeNull();
+    expect(compiled.querySelector('a.auth-signup')).toBeNull();
     expect(compiled.textContent).not.toContain('Comentário privado pendente');
     expect(compiled.querySelectorAll('.question-card')).toHaveLength(1);
   });
@@ -167,12 +186,9 @@ describe('App', () => {
     window.sessionStorage.setItem('alguem-conhece-token', 'test-session-token');
     const fixture = await renderApp();
     const compiled = fixture.nativeElement as HTMLElement;
-    (compiled.querySelector('.topbar-create') as HTMLButtonElement).click();
+    (fixture.componentInstance as any).isCreateOpen.set(true);
     fixture.detectChanges();
 
-    const title = compiled.querySelector('.field-label input') as HTMLInputElement;
-    title.value = 'Procuro uma bicicleta';
-    title.dispatchEvent(new Event('input'));
     const details = compiled.querySelector('.field-label textarea') as HTMLTextAreaElement;
     details.value = 'Uma bicicleta usada em bom estado.';
     details.dispatchEvent(new Event('input'));
@@ -185,7 +201,7 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     fixture.detectChanges();
 
-    (compiled.querySelector('.modal-actions .button-primary') as HTMLButtonElement).click();
+    (compiled.querySelector('.create-card .modal-actions .button-primary') as HTMLButtonElement).click();
     const signRequest = httpTesting.expectOne('/api/storage/post-images/upload-urls');
     expect(signRequest.request.headers.get('Authorization')).toBe('Bearer test-session-token');
     expect(signRequest.request.body.images).toEqual([{ contentType: 'image/png', sizeBytes: 6 }]);
@@ -209,11 +225,11 @@ describe('App', () => {
     expect(createRequest.request.method).toBe('POST');
     expect(createRequest.request.headers.get('Authorization')).toBe('Bearer test-session-token');
     expect(createRequest.request.body).toEqual({
-      titulo: 'Procuro uma bicicleta',
       detalhes: 'Uma bicicleta usada em bom estado.',
       localizacao: '',
       imagens: ['https://project.supabase.co/storage/v1/object/public/post-images/posts/test.png'],
     });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     createRequest.flush({
       ...makePost(9),
       titulo: 'Procuro uma bicicleta',
@@ -224,8 +240,10 @@ describe('App', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(compiled.textContent).toContain('A tua pergunta foi publicada.');
-    expect(compiled.textContent).toContain('Procuro uma bicicleta');
+    expect(navigate).toHaveBeenCalledWith(['/'], { state: { toast: 'A tua pergunta foi enviada para aprovação.' } });
+    (fixture.componentInstance as any).isCreateOpen.set(false);
+    fixture.detectChanges();
+    expect(compiled.textContent).toContain('Uma bicicleta usada em bom estado.');
     expect(compiled.querySelectorAll('.question-images img')).toHaveLength(1);
     expect(window.localStorage.getItem('alguem-conhece-mvp-v1')).toBeNull();
   });
@@ -234,7 +252,7 @@ describe('App', () => {
     window.sessionStorage.setItem('alguem-conhece-token', 'test-session-token');
     const fixture = await renderApp();
     const compiled = fixture.nativeElement as HTMLElement;
-    (compiled.querySelector('.topbar-create') as HTMLButtonElement).click();
+    (fixture.componentInstance as any).isCreateOpen.set(true);
     fixture.detectChanges();
     const imageInput = compiled.querySelector('.image-upload-button input') as HTMLInputElement;
     const selectFiles = (files: File[]) => {
@@ -264,21 +282,21 @@ describe('App', () => {
     expect(compiled.textContent).toContain('As imagens não podem ultrapassar 1 MB no total.');
   });
 
-  it('should persist comments through the API and let only admins moderate them', async () => {
-    window.sessionStorage.setItem('alguem-conhece-token', 'admin-token');
-    window.sessionStorage.setItem('alguem-conhece-role', 'ADMIN');
+  it('should persist comments through the API', async () => {
+    window.sessionStorage.setItem('alguem-conhece-token', 'user-token');
+    window.sessionStorage.setItem('alguem-conhece-role', 'USER');
     const fixture = await renderApp([makePost(1)]);
     const compiled = fixture.nativeElement as HTMLElement;
 
     (compiled.querySelector('.question-title') as HTMLButtonElement).click();
     fixture.detectChanges();
     const commentsRequest = httpTesting.expectOne('/api/posts/1/comments');
-    expect(commentsRequest.request.headers.get('Authorization')).toBe('Bearer admin-token');
+    expect(commentsRequest.request.headers.get('Authorization')).toBe('Bearer user-token');
     commentsRequest.flush([]);
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const response = compiled.querySelector('.answer-input-wrap textarea') as HTMLTextAreaElement;
+    const response = compiled.querySelector('.answer-composer textarea') as HTMLTextAreaElement;
     response.value = 'Conheço um profissional de confiança.';
     response.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -300,23 +318,6 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Conheço um profissional de confiança.');
     expect(compiled.textContent).toContain('A aguardar aprovação');
     expect(compiled.textContent).toContain('1/5');
-    (compiled.querySelector('.admin-toggle') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    (compiled.querySelector('.approve-button') as HTMLButtonElement).click();
-    const approveRequest = httpTesting.expectOne('/api/posts/1/comments/8/approve');
-    expect(approveRequest.request.method).toBe('PUT');
-    approveRequest.flush({
-      id: 8,
-      texto: 'Conheço um profissional de confiança.',
-      autor: 'Membro da comunidade',
-      aprovado: true,
-      doUtilizador: true,
-      criadaEm: '2026-12-20T14:00:00',
-    } satisfies ApiComment);
-    await fixture.whenStable();
-    fixture.detectChanges();
-
-    expect(compiled.textContent).toContain('1/10');
   });
 
   it('should enforce the five-comment limit using the server total', async () => {
@@ -340,7 +341,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     for (let index = 0; index < 3; index += 1) {
-      const response = compiled.querySelector('.answer-input-wrap textarea') as HTMLTextAreaElement;
+      const response = compiled.querySelector('.answer-composer textarea') as HTMLTextAreaElement;
       response.value = `Resposta de teste ${index}`;
       response.dispatchEvent(new Event('input'));
       fixture.detectChanges();
@@ -360,77 +361,195 @@ describe('App', () => {
 
     expect(compiled.textContent).toContain('5/5');
     expect(compiled.textContent).toContain('atingiu o limite de 5 respostas');
-    expect(compiled.querySelector('.answer-input-wrap')).toBeNull();
+    expect(compiled.querySelector('.answer-composer')).toBeNull();
   });
 
   it('should keep a failed publication draft and expose the API error', async () => {
     window.sessionStorage.setItem('alguem-conhece-token', 'user-token');
     const fixture = await renderApp();
     const compiled = fixture.nativeElement as HTMLElement;
-    (compiled.querySelector('.topbar-create') as HTMLButtonElement).click();
+    (fixture.componentInstance as any).isCreateOpen.set(true);
     fixture.detectChanges();
-    const title = compiled.querySelector('.field-label input') as HTMLInputElement;
-    title.value = 'Publicação não enviada';
-    title.dispatchEvent(new Event('input'));
     const details = compiled.querySelector('.field-label textarea') as HTMLTextAreaElement;
     details.value = 'Detalhes da publicação.';
     details.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
-    (compiled.querySelector('.modal-actions .button-primary') as HTMLButtonElement).click();
+    (compiled.querySelector('.create-card .modal-actions .button-primary') as HTMLButtonElement).click();
     const request = httpTesting.expectOne('/api/posts');
     expect(request.request.method).toBe('POST');
     request.flush({ detail: 'Erro de persistência.' }, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(compiled.querySelector('.create-modal')).not.toBeNull();
+    expect(compiled.querySelector('.create-card')).not.toBeNull();
     expect(compiled.textContent).toContain('Erro de persistência.');
-    expect((compiled.querySelector('.field-label input') as HTMLInputElement).value)
-      .toBe('Publicação não enviada');
+    expect((compiled.querySelector('.field-label textarea') as HTMLTextAreaElement).value)
+      .toBe('Detalhes da publicação.');
   });
 
-  it('should retain the reward proof flow behind administrator access', async () => {
-    window.sessionStorage.setItem('alguem-conhece-token', 'admin-token');
-    window.sessionStorage.setItem('alguem-conhece-role', 'ADMIN');
-    const fixture = await renderApp([makePost(1, 10)]);
+  it('should render the platform community logo with three people', async () => {
+    const fixture = await renderApp();
     const compiled = fixture.nativeElement as HTMLElement;
-    (compiled.querySelector('.question-title') as HTMLButtonElement).click();
+    expect(compiled.querySelectorAll('.brand app-community-logo svg g')).toHaveLength(3);
+  });
+
+  it('should hide the notification bell from visitors', async () => {
+    const fixture = await renderApp();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.notif-button')).toBeNull();
+  });
+
+  it('should show unread notifications, open the related question and mark them as read', async () => {
+    window.sessionStorage.setItem('alguem-conhece-token', 'user-token');
+    window.sessionStorage.setItem('alguem-conhece-role', 'USER');
+    const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    httpTesting.expectOne('/api/posts/1/comments').flush(
-      Array.from({ length: 10 }, (_, index) => ({
-        id: index + 1,
-        texto: `Resposta aprovada ${index}`,
-        autor: 'Membro da comunidade',
-        aprovado: true,
-        doUtilizador: true,
-        criadaEm: '2026-12-20T14:00:00',
-      })) satisfies ApiComment[],
-    );
+    httpTesting.expectOne('/api/posts').flush([makePost(1)]);
+    flushSessionRequests({
+      notifications: [
+        { id: 1, tipo: 'NOVO_COMENTARIO', mensagem: 'Alguém respondeu à tua pergunta: «Pergunta 1»', publicacaoId: 1, lida: false, criadaEm: '2026-12-21T10:00:00' },
+        { id: 2, tipo: 'MARCO_COMENTARIOS', mensagem: 'O utilizador 923 já respondeu a 10 publicações.', publicacaoId: null, lida: true, criadaEm: '2026-12-20T10:00:00' },
+      ],
+    });
     await fixture.whenStable();
     fixture.detectChanges();
-    (compiled.querySelector('.admin-toggle') as HTMLButtonElement).click();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('.notif-badge')?.textContent?.trim()).toBe('1');
+    (compiled.querySelector('.notif-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    httpTesting.match('/api/notifications').forEach((request) => request.flush([]));
+    expect(compiled.querySelectorAll('.notif-item')).toHaveLength(2);
+    expect(compiled.querySelectorAll('.notif-item.unread')).toHaveLength(1);
+    expect(compiled.querySelector('.notif-item.milestone')?.textContent).toContain('10 publicações');
+
+    (compiled.querySelector('.notif-item.unread') as HTMLButtonElement).click();
+    const readRequest = httpTesting.expectOne('/api/notifications/1/read');
+    expect(readRequest.request.method).toBe('PUT');
+    expect(readRequest.request.headers.get('Authorization')).toBe('Bearer user-token');
+    readRequest.flush(null);
+    httpTesting.expectOne('/api/posts/1/comments').flush([]);
+    await fixture.whenStable();
     fixture.detectChanges();
 
-    const fileInput = compiled.querySelector('.proof-upload input') as HTMLInputElement;
-    Object.defineProperty(fileInput, 'files', {
-      configurable: true,
-      value: [new File(['not a PDF receipt'], 'receipt.pdf', { type: 'application/pdf' })],
+    expect(compiled.querySelector('.notif-badge')).toBeNull();
+    expect(compiled.querySelector('.notif-panel')).toBeNull();
+    expect(compiled.querySelector('.answers-panel')).not.toBeNull();
+  });
+
+  it('should mark every notification as read', async () => {
+    window.sessionStorage.setItem('alguem-conhece-token', 'user-token');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/posts').flush([]);
+    flushSessionRequests({
+      notifications: [
+        { id: 1, tipo: 'NOVO_COMENTARIO', mensagem: 'A', publicacaoId: 1, lida: false, criadaEm: '2026-12-21T10:00:00' },
+        { id: 2, tipo: 'NOVO_COMENTARIO', mensagem: 'B', publicacaoId: 1, lida: false, criadaEm: '2026-12-21T11:00:00' },
+      ],
     });
-    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
     fixture.detectChanges();
-    expect(compiled.textContent).toContain('Anexa uma imagem JPG, PNG ou WEBP.');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.notif-badge')?.textContent?.trim()).toBe('2');
 
-    Object.defineProperty(fileInput, 'files', {
-      configurable: true,
-      value: [new File([new Uint8Array([137, 80, 78, 71])], 'payment.png', { type: 'image/png' })],
-    });
-    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    (compiled.querySelector('.notif-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    httpTesting.match('/api/notifications').forEach((request) => request.flush([]));
+    (compiled.querySelector('.notif-markall') as HTMLButtonElement).click();
+    httpTesting.expectOne('/api/notifications/read-all').flush(null);
+    await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(compiled.textContent).toContain('Comprovativo do pagamento externo registado.');
-    expect(compiled.textContent).toContain('Recompensa #1 paga');
-    expect(window.localStorage.getItem('alguem-conhece-mvp-v1')).toContain('payment.png');
+    expect(compiled.querySelector('.notif-badge')).toBeNull();
+  });
+
+  it('should follow and unfollow a question from the post menu', async () => {
+    window.sessionStorage.setItem('alguem-conhece-token', 'user-token');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/posts').flush([makePost(1)]);
+    flushSessionRequests();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    const openMenu = () => {
+      (compiled.querySelector('.post-menu-button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      return compiled.querySelector('.follow-action') as HTMLButtonElement;
+    };
+
+    expect(compiled.querySelector('.follow-action')).toBeNull();
+    openMenu().click();
+    httpTesting.expectOne('/api/posts/1/follow').flush(null);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const following = openMenu();
+    expect(following.textContent).toContain('A acompanhar');
+    following.click();
+    const unfollow = httpTesting.expectOne('/api/posts/1/follow');
+    expect(unfollow.request.method).toBe('DELETE');
+    unfollow.flush(null);
+    await fixture.whenStable();
+  });
+
+  it('should hide the follow button from visitors and never show the generic author', async () => {
+    const fixture = await renderApp([makePost(1)]);
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('.post-menu')).toBeNull();
+    expect(compiled.textContent).not.toContain('apoios');
+    expect(compiled.textContent).not.toContain('Membro da comunidade');
+  });
+
+  it('should not offer a reply box on your own post', async () => {
+    window.sessionStorage.setItem('alguem-conhece-token', 'user-token');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/posts').flush([makePost(1)]);
+    flushSessionRequests({ mine: [makePost(1)] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    (compiled.querySelector('.question-title') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/posts/1/comments').flush([]);
+    fixture.detectChanges();
+
+    expect(compiled.querySelector('.answer-composer')).toBeNull();
+    expect(compiled.textContent).toContain('Só os outros utilizadores podem responder');
+  });
+
+  it('should not let authors unfollow their own question', async () => {
+    window.sessionStorage.setItem('alguem-conhece-token', 'user-token');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/posts').flush([makePost(1)]);
+    flushSessionRequests({ following: [1], mine: [makePost(1)] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    (compiled.querySelector('.post-menu-button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (compiled.querySelector('.follow-action') as HTMLButtonElement).click();
+
+    fixture.detectChanges();
+    httpTesting.expectNone('/api/posts/1/follow');
+    expect(compiled.textContent).toContain('Recebes sempre notificações');
+  });
+
+  it('should show the ad images chosen by the admin in the right sidebar', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/posts').flush([]);
+    httpTesting.expectOne('/api/ads').flush({ direita: '/b.png' });
+    flushSessionRequests();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+
+    expect(compiled.querySelector('.right-sidebar .ad-image')?.getAttribute('src')).toBe('/b.png');
   });
 });

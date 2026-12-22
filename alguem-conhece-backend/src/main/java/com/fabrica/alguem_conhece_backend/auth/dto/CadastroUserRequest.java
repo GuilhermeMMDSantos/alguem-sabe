@@ -10,5 +10,7 @@ public record CadastroUserRequest(
         message = "O numero do telefone deve ter 9 algarismos"
     )
     String numeroTelefone,
-    @NotBlank String senha
+    @NotBlank String senha,
+    /** Opcional: sem ele, o servidor atribui um. */
+    String nomeUtilizador
     ) {}

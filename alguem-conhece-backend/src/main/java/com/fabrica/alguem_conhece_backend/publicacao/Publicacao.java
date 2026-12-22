@@ -1,6 +1,7 @@
 package com.fabrica.alguem_conhece_backend.publicacao;
 
 import com.fabrica.alguem_conhece_backend.auth.User;
+import org.hibernate.annotations.ColumnDefault;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -49,6 +50,11 @@ public class Publicacao {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "autor_id", nullable = false)
   private User autor;
+
+  /** As que já existiam ficam aprovadas; as novas esperam pelo admin. */
+  @ColumnDefault("true")
+  @Column(nullable = false)
+  private boolean aprovada;
 
   @Column(nullable = false, updatable = false)
   private LocalDateTime criadaEm;

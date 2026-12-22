@@ -8,5 +8,6 @@ public record ComentarioDoUtilizadorResponse(
     boolean aprovado,
     LocalDateTime criadaEm,
     Long publicacaoId,
-    String tituloPublicacao
+    String tituloPublicacao,
+    String autor
 ) {}

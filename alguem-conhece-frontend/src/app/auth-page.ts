@@ -4,6 +4,7 @@ import { Component, computed, inject, PLATFORM_ID, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { CommunityLogo } from './community-logo';
 
 type AuthMode = 'login' | 'cadastro';
 
@@ -23,7 +24,7 @@ interface RegistrationResponse {
 }
 
 @Component({
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, CommunityLogo],
   selector: 'app-auth-page',
   templateUrl: './auth-page.html',
   styleUrl: './auth-page.css',
@@ -39,6 +40,7 @@ export class AuthPage {
   protected phone = '';
   protected password = '';
   protected confirmPassword = '';
+  protected username = '';
   protected isSubmitting = false;
   protected errorMessage = '';
   protected successMessage = '';
@@ -47,11 +49,20 @@ export class AuthPage {
     this.route.data.subscribe(({ mode }) => this.mode.set(mode as AuthMode));
     this.route.queryParamMap.subscribe((params) => {
       this.successMessage = '';
+      // Só no navegador, para a sugestão não ficar fixa na página pré-gerada.
+      if (isPlatformBrowser(this.platformId) && this.isSignup() && !this.username) this.suggestUsername();
+      if (params.get('expired') === 'true') {
+        this.errorMessage = 'A tua sessão expirou. Inicia sessão novamente.';
+      }
       if (params.get('registered') === 'true') {
         this.successMessage = 'Conta criada com sucesso. Já podes iniciar sessão.';
         this.phone = params.get('phone') ?? '';
       }
     });
+  }
+
+  protected suggestUsername(): void {
+    this.username = `membro${Math.floor(1000 + Math.random() * 9000)}`;
   }
 
   protected submit(): void {
@@ -61,6 +72,23 @@ export class AuthPage {
     if (!/^9\d{8}$/.test(this.phone)) {
       this.errorMessage = 'Introduz um número angolano válido com 9 algarismos.';
       return;
+    }
+
+    const username = this.username.trim().toLowerCase();
+    if (this.isSignup()) {
+      const joined = username.replaceAll('_', '');
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+        this.errorMessage = 'O nome de utilizador deve ter 3 a 20 letras, números ou _.';
+        return;
+      }
+      if (joined.includes(this.phone) || /\d{7,}/.test(joined)) {
+        this.errorMessage = 'O nome de utilizador não pode conter o número de telefone.';
+        return;
+      }
+      if (/admin|suporte|alguemconhece/.test(joined)) {
+        this.errorMessage = 'Esse nome de utilizador é reservado.';
+        return;
+      }
     }
 
     if (this.isSignup() && this.password !== this.confirmPassword) {
@@ -76,6 +104,7 @@ export class AuthPage {
       .post<LoginResponse | RegistrationResponse>(`/api/auth/${endpoint}`, {
         numeroTelefone: phone,
         senha: this.password,
+        ...(registering ? { nomeUtilizador: username } : {}),
       })
       .pipe(finalize(() => (this.isSubmitting = false)))
       .subscribe({
@@ -98,7 +127,7 @@ export class AuthPage {
             this.errorMessage = 'O servidor não devolveu um token de sessão. Tenta novamente.';
             return;
           }
-          void this.router.navigateByUrl('/');
+          void this.router.navigateByUrl('role' in response && response.role === 'ADMIN' ? '/admin' : '/');
         },
         error: (error: HttpErrorResponse) => {
           if (error.status === 0) {

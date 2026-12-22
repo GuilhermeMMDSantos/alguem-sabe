@@ -1,0 +1,116 @@
+@if (allowed()) {
+<div class="dash">
+  <nav aria-label="Gestão da plataforma">
+    <div class="admin-brand"><app-community-logo /> Gestão</div>
+    @for (item of tabs; track item) {
+      <button type="button" [class.active]="tab() === item" (click)="tab.set(item)">{{ item }}</button>
+    }
+    <button type="button" class="logout" (click)="logout()">Sair</button>
+  </nav>
+
+  <main class="admin">
+    <h1>{{ tab() }}</h1>
+    <p class="status" [class.error]="failed()" role="status">{{ message() }}</p>
+
+    @switch (tab()) {
+      @case ('Visão geral') {
+        <div class="stats">
+          <div><strong>{{ posts().length }}</strong>Publicações</div>
+          <div><strong>{{ totalReplies() }}</strong>Respostas</div>
+          <div><strong>{{ pendingPosts().length + pending().length }}</strong>Por aprovar</div>
+          <div><strong>{{ reports().length }}</strong>Denúncias</div>
+        </div>
+      }
+      @case ('Aprovações') {
+        <h2>Publicações</h2>
+        @for (post of pendingPosts(); track post.id) {
+          <article>
+            <strong>{{ post.autor }}</strong>
+            <p>{{ post.detalhes }}</p>
+            @for (image of post.imagens; track image) {
+              <a [href]="image" target="_blank" rel="noopener noreferrer"><img class="thumb" [src]="image" alt="Imagem da publicação"></a>
+            }
+            <div class="actions">
+              <button type="button" class="plain" (click)="decide(post.id, true)">Aprovar</button>
+              <button type="button" class="remove" (click)="decide(post.id, false)">Reprovar</button>
+            </div>
+          </article>
+        } @empty { <p>Não há publicações por aprovar.</p> }
+        <h2>Respostas</h2>
+        @for (item of pending(); track item.id) {
+          <article>
+            <small>{{ item.tituloPublicacao }}</small>
+            <strong>{{ item.autor }}</strong>
+            <p>{{ item.texto }}</p>
+            <div class="actions">
+              <button type="button" class="plain approve" (click)="approve(item)">Aprovar</button>
+              <button type="button" class="remove" (click)="reject(item)">Rejeitar</button>
+            </div>
+          </article>
+        } @empty { <p>Não há respostas por aprovar.</p> }
+      }
+      @case ('Publicações') {
+        @for (post of posts(); track post.id) {
+          <article>
+            <strong>{{ post.autor }}</strong>
+            <p>{{ post.detalhes }}</p>
+            <small>{{ post.criadaEm | date: 'dd/MM/yyyy HH:mm' }}, {{ post.totalComentarios }} respostas</small>
+            <div class="actions">
+              <button type="button" class="plain" (click)="showReplies(post.id)">Ver respostas</button>
+              <button type="button" class="remove" (click)="removePost(post.id)">Remover publicação</button>
+            </div>
+            @if (openPost() === post.id) {
+              @for (reply of replies(); track reply.id) {
+                <div class="reply"><span><strong>{{ reply.autor }}</strong> {{ reply.texto }}</span><button type="button" class="remove" (click)="removeReply(post.id, reply.id)">Remover</button></div>
+              } @empty { <p>Sem respostas.</p> }
+            }
+          </article>
+        } @empty { <p>Ainda não há publicações.</p> }
+      }
+      @case ('Denúncias') {
+        @for (item of reports(); track item.id) {
+          <article>
+            <p><strong>Motivo:</strong> {{ item.motivo }}</p>
+            <p>{{ item.detalhes }}</p>
+            <div class="actions"><button type="button" class="remove" (click)="removePost(item.publicacaoId)">Remover publicação</button></div>
+          </article>
+        } @empty { <p>Não há denúncias.</p> }
+      }
+      @case ('Pagamentos') { <app-admin-receipts /> }
+      @case ('Publicidade') {
+        <p>Imagens JPG, PNG ou WEBP, até 1 MB. Formato recomendado: 300 × 480. Trocar a imagem apaga a ligação e reinicia os contadores, por isso anota os números antes.</p>
+    <div class="slots">
+      @for (slot of slots; track slot.id) {
+        <section class="slot" [attr.data-slot]="slot.id">
+          <h2>{{ slot.name }}</h2>
+          <div class="preview">
+            @if (ads.images()[slot.id]) {
+              <img [src]="ads.images()[slot.id]" [alt]="'Anúncio actual: ' + slot.name">
+            } @else {
+              <span>Sem imagem</span>
+            }
+          </div>
+          <div class="actions">
+            <label class="pick" [class.disabled]="busy()">
+              <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="busy()" (change)="choose(slot.id, $event)">
+              {{ busy() === slot.id ? 'A guardar...' : ads.images()[slot.id] ? 'Trocar imagem' : 'Adicionar imagem' }}
+            </label>
+            @if (ads.images()[slot.id]) {
+              <button type="button" class="remove" [disabled]="busy()" (click)="remove(slot.id)">Remover imagem</button>
+            }
+          </div>
+          @if (ads.images()[slot.id]) {
+            <div class="actions">
+              <input #link type="url" aria-label="Ligação do anunciante" placeholder="https://site-do-anunciante" [value]="ads.images()[slot.id === 'direita' ? 'direitaLigacao' : slot.id] ?? ''">
+              <button type="button" class="plain" [disabled]="busy()" (click)="saveLink(slot.id, link.value)">Guardar ligação</button>
+            </div>
+            <p>{{ stat(slot.id).visualizacoes }} visualizações, {{ stat(slot.id).cliques }} cliques</p>
+          }
+        </section>
+      }
+    </div>
+      }
+    }
+  </main>
+</div>
+}

@@ -6,11 +6,10 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record CriarPublicacaoRequest(
-    @NotBlank(message = "Indica o que procuras.")
     @Size(max = 120, message = "A pergunta deve ter no máximo 120 caracteres.")
     String titulo,
-    @NotBlank(message = "Acrescenta alguns detalhes à publicação.")
-    @Size(max = 700, message = "Os detalhes devem ter no máximo 700 caracteres.")
+    @NotBlank(message = "Descreve o que procuras.")
+    @Size(max = 700, message = "A descrição deve ter no máximo 700 caracteres.")
     String detalhes,
     @Size(max = 60, message = "A localização deve ter no máximo 60 caracteres.")
     String localizacao,

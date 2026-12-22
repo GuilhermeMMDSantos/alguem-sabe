@@ -35,6 +35,7 @@ describe('AuthPage', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
 
+    setValue('input[name="username"]', 'Maria_Luanda');
     setValue('input[name="phone"]', '923456789');
     setValue('input[name="password"]', 'password');
     setValue('input[name="confirmPassword"]', 'password');
@@ -43,7 +44,7 @@ describe('AuthPage', () => {
     harness.detectChanges();
 
     const request = httpTesting.expectOne('/api/auth/cadastrar');
-    expect(request.request.body).toEqual({ numeroTelefone: '923456789', senha: 'password' });
+    expect(request.request.body).toEqual({ numeroTelefone: '923456789', senha: 'password', nomeUtilizador: 'maria_luanda' });
     request.flush({ id: 1, numeroDoTelefone: '923456789' }, { status: 201, statusText: 'Created' });
     await harness.fixture.whenStable();
     harness.detectChanges();
